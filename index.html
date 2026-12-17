@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飯糰助理</title>
+<meta name="claude:search" content="飯糰助理是一個模擬外送點餐的 AI 代理人聊天室。跟它說想吃什麼，它會從 Uber Eats 與 foodpanda 的店家快照中，列出備選讓你選，確認後模擬下單與追蹤，餐後依滿意度修正記住的偏好。畫面只有白底加一個暖色的一欄對話。又稱用餐小秘書、外送助理。">
+<style>
+/* 聊天室；白色加一個顏色 */
+:root{--bg:#fff;--c:#B4532A;--line:rgba(180,83,42,.22);color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--c);font:16px/1.6 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{height:100%;max-width:560px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+header b{font-size:18px}
+#chat{flex:1;overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:14px}
+.m{max-width:90%;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.m.me{align-self:flex-end;background:var(--c);color:var(--bg);padding:8px 14px;border-radius:18px}
+.m small{opacity:.7}
+.o{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--c);font:inherit;cursor:pointer}
+.o:hover:not(:disabled){border-color:var(--c)}
+.r{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;cursor:pointer;border:1px solid var(--c);background:var(--bg);color:var(--c);border-radius:999px;padding:5px 14px}
+button.f{background:var(--c);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+form{display:flex;gap:8px;padding:12px 0 16px;border-top:1px solid var(--line)}
+input{flex:1;min-width:0;font:inherit;color:var(--c);border:1px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--bg)}
+input::placeholder{color:var(--c);opacity:.5}
+.bar{width:220px;max-width:100%;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--c);transition:width .5s}
+</style>
+</head>
+<body>
+<main>
+<header><b>飯糰助理</b></header>
+<section id="chat" aria-live="polite"></section>
+<form id="f"><input id="q" autocomplete="off" placeholder="想吃什麼？例如：粥、150 元內、快一點"><button class="f">送出</button></form>
+</main>
+<script>
+// 真實快照：2026-12-17 晚上以「中原大學（中壢區中北路200號）」為外送地址，未登入瀏覽兩個平台取得
+// [平台, 店名, 餐點, 類型, 價格, 外送費(null=未登入看不到), 分鐘, 評分, 辣]
+const FP='foodpanda',UE='Uber Eats';
+const STORES=[
+[FP,'公路便當',9,25,4.8,[['排骨飯便當','飯',140],['雞腿飯便當','飯',160],['焢肉飯便當','飯',140],['牛腩飯便當','飯',160],['苦瓜排骨湯','湯',80],['金針排骨湯','湯',80],['蘿蔔排骨湯','湯',80]]],
+[FP,'阿伯滷肉飯 (中壢中山東店)',9,15,4.5,[['滷肉飯','飯',54],['滷肉飯加蛋','飯',66],['香菇肉羹飯','飯',85],['魷魚羹飯','飯',85],['雞絲飯','飯',105],['蛋炒飯','飯',90],['1號套餐 魯肉飯、鱈魚丸湯','飯',102],['2號套餐 魯肉飯、蛋、貢丸湯','飯',116],['3號套餐 炒麵、可口魚丸湯','麵',102]]],
+[FP,'郝記廣東粥',9,10,4.6,[['皮蛋瘦肉粥','粥',134],['香菇瘦肉粥','粥',134],['蔬菜粥','粥',134],['地瓜粥','粥',114],['雞肉粥','粥',134],['鮮魚粥','粥',154],['蕃茄牛肉粥','粥',154],['泡菜牛肉粥','粥',154,1]]],
+[FP,'平價水餃麵食館',9,15,4.8,[['10顆高麗菜水餃套餐','水餃',92],['10顆韭菜水餃套餐','水餃',92],['10顆高麗菜煎餃套餐','水餃',100],['家常牛肉麵（6塊牛肉）','麵',118],['家常牛肉湯麵（無牛肉）','麵',71],['豬豬咖喱飯','飯',103],['溫潤藥膳排骨','湯',111]]],
+[FP,'すき家 Sukiya (桃園中壢中原店)',9,10,4.8,[['牛肉鹽醬蔬菜丼','丼',168],['溫玉牛肉鹽醬蔬菜丼','丼',193],['香辣牛肉鹽醬蔬菜丼','丼',178,1],['燒烤雞肉鹽醬蔬菜丼','丼',218],['牛肉壽喜燒鍋 套餐','鍋',249]]],
+[FP,'柯小弟日式炒烏龍',9,10,4.8,[['日式豬肉炒烏龍','麵',168],['日式牛肉炒烏龍','麵',178],['日式德腸炒烏龍','麵',168],['椒麻豬肉炒烏龍','麵',178,1],['日式豬肉炒麵','麵',168]]],
+[FP,'粥大福 (中壢中山東店)',23,10,4.9,[['皮蛋瘦肉粥','粥',130],['青青菜菜粥','粥',130],['吻仔魚瘦肉粥','粥',130],['花菇燉雞粥','粥',145],['滑蛋牛肉粥','粥',145],['台式肉燥竹筍鹹粥','粥',145],['台式肉燥炒烏龍','麵',170],['蛤蜊絲瓜粥','粥',180]]],
+[UE,'麥味登 中壢中原大學店',null,13,4.8,[['巧達濃湯','湯',60],['鮪魚蛋餅','早餐',70],['薯餅蛋塔','早餐',60],['嫩雞沙拉','沙拉',140],['椒麻雞塊','早餐',70,1],['香檸雞柳','早餐',60]]],
+[UE,'馥香蛋包飯 炒飯 炒麵 專賣店',null,10,4.8,[['蝦仁炒飯','飯',135],['牛肉蛋包飯','飯',135],['雞肉蛋包飯','飯',135],['什錦蛋包飯','飯',135],['海鮮湯麵','麵',135],['超值選1:香腸叉燒蛋炒飯＋貢丸湯','飯',175]]],
+[UE,'咖丼咖丼 中原總店',null,10,4.8,[['日式豬肉丼飯','丼',169],['日式牛肉丼飯','丼',179],['日式豬肉咖哩飯','飯',179],['日式牛肉咖哩飯','飯',189],['日式豬肉炒烏龍','麵',169],['日式牛肉咖哩烏龍麵','麵',199]]],
+[UE,'有料食堂 中原旗艦店',null,10,4.8,[['滷肉飯套餐','飯',85],['高麗菜水餃套餐','水餃',99],['韭菜水餃套餐','水餃',99],['湯包套餐','水餃',110],['皮蛋拌麵套餐','麵',110],['抄手拌麵套餐','麵',119],['大腸麵線','麵',88],['膠Ｑ爌豬飯套餐','飯',149],['麻辣滷肉飯套餐','飯',100,1]]],
+[UE,'匾十堂 手作餛飩專賣 中壢總店',null,16,4.7,[['鮮肉扁食麵','麵',133],['梅干肉燥飯','飯',158],['鮮蝦大餛飩麵','麵',188],['鮮蝦大餛飩湯(大)','湯',202],['漁村紫菜蛋花湯','湯',67],['香辣．鮮蝦大餛飩麵','麵',215,1]]],
+[UE,'粥大福 中壢中山店',null,10,4.8,[['皮蛋瘦肉粥','粥',130],['吻仔魚瘦肉粥','粥',130],['花菇燉雞粥','粥',145],['滑蛋牛肉粥','粥',145],['蛤蜊絲瓜粥','粥',180],['肉絲雞湯麵','麵',160],['川味麻辣麵','麵',185,1]]],
+[UE,'牛丁次郎坊x內壢支店 燒肉丼專科',null,20,4.8,[['京都次郎豚肉丼','丼',149],['炙燒牛後腹肉丼','丼',168],['南蠻椒麻地雞丼','丼',218,1],['奈良極上炭燒雞腿丼','丼',228]]]
+];
+const DATA=STORES.flatMap(([p,store,fee,eta,rating,items])=>items.map(([item,cat,price,spicy])=>({p,store,item,cat,price,fee,eta,rating,spicy:spicy||0,veg:0}))).map((o,id)=>({id,...o}));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let sample=null;window.claude?.use?.('sample').then(f=>sample=f).catch(()=>{});
+
+// 記憶
+const DEF={cap:200,weekly:1000,maxEta:35,avoid:[],noSpicy:false,likes:{},stores:{},spent:0,n:0,asked:''};
+let S=JSON.parse(JSON.stringify(DEF)),busy=false;
+try{Object.assign(S,JSON.parse(localStorage.getItem('fantuan2')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('fantuan2',JSON.stringify(S))}catch(e){}};
+const chat=document.getElementById('chat'),q=document.getElementById('q');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function say(html,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
+const lock=d=>d.querySelectorAll('button').forEach(b=>b.disabled=true);
+const pick=(d,fn)=>d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){lock(d);fn(b.dataset.v)}};
+
+// 1. 定期任務
+function ask(why){say(`要幫你叫外送嗎？想吃什麼直接跟我說。<small>${why}</small>`)}
+function auto(){ // 真實時鐘：每個用餐時段主動問一次
+  const n=new Date(),m=n.getHours()*60+n.getMinutes(),meal=m>=660&&m<=810?'午餐':m>=1020&&m<=1170?'晚餐':'';
+  const key=n.toDateString()+meal;
+  if(!meal||busy||S.asked===key||S.weekly-S.spent<80)return;
+  S.asked=key;save();ask(`${meal}時間到了，本週預算還剩 ${S.weekly-S.spent} 元。`);
+}
+
+// 2. 聽需求
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.trim();if(!t||busy)return;q.value='';say(t,1);
+  if(/記憶|偏好/.test(t)&&t.length<8)return memory();
+  if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));save();return say('記憶已清除。')}
+  if(/記住|以後|我不吃|上限|預算/.test(t))return remember(t);
+  search(t)};
+function remember(t){const got=[];
+  if(/不.{0,2}辣/.test(t)){S.noSpicy=true;got.push('不吃辣')}
+  const a=t.match(/不吃([^\s，,、。辣]+)/);if(a){S.avoid.push(a[1]);got.push('不吃'+a[1])}
+  const n=t.match(/(\d+)/);if(n){S.cap=+n[1];got.push(`每餐上限 ${S.cap} 元`)}
+  save();say(got.length?'記住了：'+got.join('、')+'。':'我沒聽懂要記什麼，可以說「以後不吃辣」或「每餐上限 120」。')}
+function memory(){const f=o=>Object.entries(o).filter(e=>e[1]).map(([k,v])=>k+(v>0?' +':' ')+v).join('、')||'還沒有';
+  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).join('、')||'無'}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}`)}
+
+// 3. 自己瀏覽，列出結果
+function rank(t){
+  const r={cap:+(t.match(/(\d+)\s*元?/)||[])[1]||0,fast:/快|趕/.test(t),noSpicy:/不.{0,2}辣/.test(t),veg:/素/.test(t),light:/清淡|健康|清爽|輕食/.test(t)};
+  const cap=Math.min(r.cap||1e9,S.cap,S.weekly-S.spent);
+  return DATA.map(o=>{const total=o.price+(o.fee||0),why=[];
+    if(total>cap||o.eta>S.maxEta||(o.spicy&&(S.noSpicy||r.noSpicy))||S.avoid.some(a=>o.item.includes(a))||(S.stores[o.store]||0)<=-2)return null;
+    let s=o.rating*10-total/10-o.eta/3;const lk=S.likes[o.cat]||0,st=S.stores[o.store]||0;
+    if(t.includes(o.cat)){s+=30;why.push('你想吃'+o.cat)}
+    if(lk){s+=lk*8;if(lk>0)why.push('你喜歡'+o.cat)}
+    if(st){s+=st*6;if(st>0)why.push('上次滿意這家')}
+    if(r.fast){s-=o.eta;if(o.eta<=20)why.push('送得快')}
+    if(r.light&&['粥','湯','沙拉'].includes(o.cat)){s+=30;why.push('清爽')}
+    return {...o,total,s,why:why.join('、')||'評分 '+o.rating};
+  }).filter(Boolean).sort((a,b)=>b.s-a.s)}
+// 交給 Claude 理解這次的要求；無法使用時退回關鍵字比對
+async function choose(t){
+  const pool=rank(t);if(!pool.length)return {top:[]};
+  if(sample)try{
+    const out=await sample.json(`你是外送助理。使用者這次說：「${t}」。
+已記住的類型喜好（正數喜歡、負數不喜歡）：${JSON.stringify(S.likes)}
+候選餐點（都已符合預算與禁忌）：${JSON.stringify(pool.map(o=>({id:o.id,餐點:o.item,店家:o.store,類型:o.cat,合計元:o.total,分鐘:o.eta,評分:o.rating})))}
+依照這次的要求，挑出最合適的最多 5 個並排序。真的不符合要求的不要硬選；都不合適就回空陣列。
+只回 JSON：{"picks":[{"id":數字,"why":"15 字內的推薦原因"}],"note":"沒有合適選項時用一句話說明，否則空字串"}`,{modelTier:'quick'});
+    const top=(out.picks||[]).map(p=>{const o=pool.find(x=>x.id===p.id);return o&&{...o,why:esc(p.why||'')}}).filter(Boolean).slice(0,5);
+    return {top,note:esc(out.note||'')};
+  }catch(e){}
+  return {top:pool.slice(0,5)}}
+async function search(t){busy=true;
+  const d=say('<small>正在瀏覽 Uber Eats…</small>');await wait(900);
+  d.innerHTML='<small>正在瀏覽 foodpanda…</small>';await wait(900);
+  d.innerHTML='<small>比對你的偏好與限制…</small>';
+  const {top,note}=await choose(t);busy=false;
+  if(!top.length){d.innerHTML=`${note||'找不到符合的。'}<small>目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。</small>`;return}
+  d.innerHTML='幫你找到這幾個：'+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.total} 元${o.fee==null?"＋運費":""}<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';
+  pick(d,i=>confirmOrder(top[i]))}
+
+// 4. 確認後下單、追蹤
+function confirmOrder(o){say(o.item,1);
+  const d=say(`${o.p}・${o.store}<br>${o.item} ${o.price} 元${o.fee==null?'，外送費未登入看不到，結帳時才顯示':'＋外送 '+o.fee+' 元，共 <b>'+o.total+' 元</b>'}，約 ${o.eta} 分鐘。<div class="r"><button class="f" data-v="y">確認下單</button><button data-v="n">取消</button></div>`);
+  pick(d,v=>{if(v==='n'){say('取消',1);say('好，沒有下單。')}else{say('確認下單',1);track(o)}})}
+async function track(o){busy=true;const steps=['訂單已送出','店家已接單','製作中','外送員已取餐','配送中','已送達'];
+  const d=say('<span></span><div class="bar"><i></i></div><small>模擬訂單，不會真的付款</small>'),st=d.firstChild,bar=d.querySelector('i');
+  for(let i=0;i<6;i++){const left=Math.round(o.eta*(5-i)/5);
+    st.textContent=`${steps[i]}（${i+1}/6）・`+(left?`預計還要 ${left} 分鐘`:'已經到了');
+    bar.style.width=(i+1)/6*100+'%';chat.scrollTop=chat.scrollHeight;await wait(1800)}
+  S.spent+=o.total;S.n++;save();await wait(1200);busy=false;feedback(o)}
+
+// 5. 滿意度，修正偏好
+function feedback(o){
+  const d=say(`吃完了嗎？這餐幾分？<div class="r">${[1,2,3,4,5].map(n=>`<button data-v="${n}">${n}</button>`).join('')}</div>`);
+  pick(d,v=>{const star=+v;say(star+' 分',1);
+    const e=say(`有哪裡要改進嗎？<div class="r">${['沒有','太貴','太慢','太辣'].map(x=>`<button data-v="${x}">${x}</button>`).join('')}</div>`);
+    pick(e,tag=>{say(tag,1);learn(o,star,tag)})})}
+function learn(o,star,tag){const got=[],k=star-3;
+  if(k){S.likes[o.cat]=(S.likes[o.cat]||0)+k;S.stores[o.store]=(S.stores[o.store]||0)+k;
+    got.push(k>0?`以後多推薦${o.cat}和${o.store}`:S.stores[o.store]<=-2?`不再推薦${o.store}`:`以後少推薦${o.cat}和${o.store}`)}
+  if(tag==='太貴'){S.cap=Math.max(80,Math.min(S.cap,o.total)-10);got.push(`每餐上限改成 ${S.cap} 元`)}
+  if(tag==='太慢'){S.maxEta=Math.max(15,Math.min(S.maxEta,o.eta)-3);got.push(`最久只等 ${S.maxEta} 分`)}
+  if(tag==='太辣'){S.noSpicy=true;got.push('以後不推薦辣的')}
+  save();say(got.length?'記住了：'+got.join('、')+'。':'好，偏好維持不變。')}
+
+say('嗨，我是飯糰助理。跟我說想吃什麼，我去 Uber Eats 和 foodpanda 找給你選。<small>店家與價格是 2026/12/17 以中原大學為地址抓的真實快照，下單是模擬。輸入「記憶」可以看我記得什麼。</small>');
+auto();setInterval(auto,60000);
+</script>
+</body>
+</html>
