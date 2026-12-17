@@ -191,7 +191,7 @@ async function search(t){busy=true;let when=parseWhen(t),late='';
   const {top,note,bored}=await choose(t,when,w);busy=false;
   const head=[wText(w),when!=null?hm(when)+' 送到':'',late,bored?`你最近連續三餐都吃${bored}，這次幫你換換口味`:''].filter(Boolean).join('・');
   if(!top.length){const closed=when==null&&!STORES.some(s=>openAt(s[1],nowMin()));
-    d.innerHTML=`${note||(closed?'現在店家都還沒開。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;return}
+    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;return}
   d.innerHTML=`幫你找到這幾個：<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';
   pick(d,i=>{say(esc(top[i].item),1);confirmOrder(top[i],{when})})}
 
