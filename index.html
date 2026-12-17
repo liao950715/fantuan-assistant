@@ -209,8 +209,8 @@ async function search(t){busy=true;let when=parseWhen(t),late='';
   // 說了菜單上沒有的東西，要先講清楚，不能假裝沒聽到
   const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORES.length} 家店裡沒有${m}，要不要改吃這些？`;
   if(!top.length){const closed=when==null&&!STORES.some(s=>openAt(s[1],nowMin()));
-    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;return}
-  d.innerHTML=`${lead}<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';
+    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;chat.scrollTop=chat.scrollHeight;return}
+  d.innerHTML=`${lead}<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
   pick(d,i=>{say(esc(top[i].item),1);confirmOrder(top[i],{when})})}
 
 // 4. 確認：數量、同店加點、備註、送達時間，再下單
