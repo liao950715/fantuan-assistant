@@ -66,8 +66,8 @@ const STORES=[
 ];
 // Uber Eats 未登入看不到運費：先用估計值算預算，畫面標「估」
 const EST_FEE=30;
-// 營業時間：快照沒抓到，以下是一般估計（一天中的分鐘數，[開, 關)），展示前請到平台核對
-const DEF_HOURS=[[630,1320]],HOURS={'麥味登 中壢中原大學店':[[390,810]]};
+// 營業時間：快照沒抓到，以下是估計（一天中的分鐘數，[開, 關)）；為了晚上也能展示，預設開到半夜 12 點
+const DEF_HOURS=[[630,1440]],HOURS={'麥味登 中壢中原大學店':[[390,810]]};
 const DATA=STORES.flatMap(([p,store,fee,eta,rating,items])=>items.map(([item,cat,price,spicy])=>({p,store,item,cat,price,fee:fee??EST_FEE,est:fee==null,eta,rating,spicy:spicy||0}))).map((o,id)=>({id,...o}));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let sample=null;window.claude?.use?.('sample').then(f=>sample=f).catch(()=>{});
