@@ -80,6 +80,8 @@ const save=()=>{try{localStorage.setItem('fantuan2',JSON.stringify(S))}catch(e){
 const chat=document.getElementById('chat'),q=document.getElementById('q');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function say(html,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
+// 忙完：解除忙碌、收掉「等我一下」提示
+const idle=()=>{busy=false;chat.querySelectorAll('.wait').forEach(x=>x.remove())};
 const lock=d=>d.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
 const pick=(d,fn)=>d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){lock(d);fn(b.dataset.v)}};
 
@@ -116,7 +118,10 @@ function auto(){ // 真實時鐘：每個用餐時段主動問一次
 }
 
 // 2. 聽需求
-document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.trim();if(!t||busy)return;q.value='';say(esc(t),1);rollWeek();
+document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.trim();if(!t)return;
+  // 還在找餐或送餐中：告訴使用者等一下，字留在輸入框
+  if(busy){if(!chat.lastElementChild.classList.contains('wait'))say('<small>等我一下，上一步還在跑；跑完再按一次送出。</small>').classList.add('wait');return}
+  q.value='';say(esc(t),1);rollWeek();
   if(/記憶|偏好/.test(t)&&t.length<8)return memory();
   if(/紀錄|記錄|訂單/.test(t)&&t.length<8)return history();
   if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();return say('記憶已清除。')}
@@ -146,7 +151,15 @@ function parseWhen(t){const m=t.match(/(\d{1,2})\s*(?:[:：]\s*(\d{2})|點\s*(�
   if(!m)return null;let h=+m[1];const mi=m[2]?+m[2]:m[3]==='半'?30:+(m[3]||0);
   if(h<12&&(/下午|晚上|傍晚/.test(t)||(h<=9&&!/早上|上午|早餐/.test(t))))h+=12;
   let w=h*60+mi;if(w<=nowMin())w+=1440;return w}
-function rank(t,when,w){
+// 從這句話挑出「想吃的東西」：去掉口語、時間、預算和條件詞，剩下的詞拿去比對菜單
+const CATS=[...new Set(DATA.map(o=>o.cat))];
+const NOT_FOOD=/\d{1,2}\s*(?:[:：]\s*\d{2}|點\s*(?:半|\d{1,2})?\s*分?)\s*前?\s*(?:送到|到|送|吃)?|\d+\s*(?:元|塊|以?內)?|有沒有|想要|想|要|我|吃|喝|來|一[個份碗杯盒]|給我|幫我點|幫我|點餐|叫|外送|今天|今晚|現在|明天|早上|上午|中午|下午|傍晚|晚上|半夜|宵夜|消夜|午餐|晚餐|東西|好吃|的|了|啦|吧|呢|嗎|喔|耶|一下|一點|快一?點|趕|快|便宜|平價|清淡|健康|清爽|輕食|不.{0,2}辣|素食?|隨便|都可以|什麼|推薦|好餓|餓|送到|和|跟|或|還有|[，,。！!？?、～~\s]/g;
+function wants(t){
+  const words=[...new Set(t.replace(NOT_FOOD,'|').split('|').filter(x=>x.length>=2||CATS.includes(x)))];
+  const hit=x=>DATA.some(o=>o.item.includes(x)||o.store.includes(x)||o.cat===x);
+  const miss=words.filter(x=>!hit(x));
+  return {hits:words.filter(hit),miss,near:CATS.filter(c=>miss.some(x=>x.includes(c)))}}
+function rank(t,when,w,hits=[]){
   const r={cap:+(t.match(/(\d+)\s*(?:元|塊|以?內)/)||[])[1]||0,fast:/快|趕/.test(t),noSpicy:/不.{0,2}辣/.test(t),light:/清淡|健康|清爽|輕食/.test(t)};
   const cap=Math.min(r.cap||1e9,S.cap,S.weekly-S.spent);
   // 5. 最近三餐都同一類，就換換口味（這次有指名就不換）
@@ -157,6 +170,8 @@ function rank(t,when,w){
     if(when!=null?(when<nowMin()+o.eta||!openAt(o.store,when-o.eta)):!openAt(o.store,nowMin()))return null;
     if(total>cap||o.eta>S.maxEta||(o.spicy&&(S.noSpicy||r.noSpicy))||S.avoid.some(a=>o.item.includes(a))||(S.stores[o.store]||0)<=-2)return null;
     let s=o.rating*10-total/10-o.eta/3;const lk=S.likes[o.cat]||0,st=S.stores[o.store]||0;
+    const named=hits.find(x=>x.length>=2&&(o.item.includes(x)||o.store.includes(x)));
+    if(named){s+=35;why.push('有你說的'+named)}
     if(t.includes(o.cat)){s+=30;why.push('你想吃'+o.cat)}
     if(lk){s+=lk*8;if(lk>0)why.push('你喜歡'+o.cat)}
     if(st){s+=st*6;if(st>0)why.push('上次滿意這家')}
@@ -170,8 +185,8 @@ function rank(t,when,w){
   }).filter(Boolean).sort((a,b)=>b.s-a.s);
   return {pool,bored}}
 // 交給 Claude 理解這次的要求；無法使用時退回關鍵字比對
-async function choose(t,when,w){
-  const {pool,bored}=rank(t,when,w);if(!pool.length)return {top:[],bored};
+async function choose(t,when,w,hits){
+  const {pool,bored}=rank(t,when,w,hits);if(!pool.length)return {top:[],bored};
   if(sample)try{
     const out=await sample.json(`你是外送助理。使用者這次說：「${t}」。
 已記住的類型喜好（正數喜歡、負數不喜歡）：${JSON.stringify(S.likes)}
@@ -188,11 +203,14 @@ async function search(t){busy=true;let when=parseWhen(t),late='';
   const d=say('<small>正在瀏覽 Uber Eats…</small>'),wp=weather();await wait(900);
   d.innerHTML='<small>正在瀏覽 foodpanda…</small>';await wait(900);
   d.innerHTML='<small>看天氣、營業時間，比對你的偏好與限制…</small>';const w=await wp;
-  const {top,note,bored}=await choose(t,when,w);busy=false;
-  const head=[wText(w),when!=null?hm(when)+' 送到':'',late,bored?`你最近連續三餐都吃${bored}，這次幫你換換口味`:''].filter(Boolean).join('・');
+  const {hits,miss,near}=wants(t),m=esc(miss.join('、'));
+  const {top,note,bored}=await choose(t,when,w,hits);idle();
+  const head=[wText(w),when!=null?hm(when)+' 送到':'',late,bored?`你最近連續三餐都吃${bored}，這次幫你換換口味`:'',miss.length&&!hits.length&&!near.length?'這份快照主要是便當、粥、麵、丼飯、水餃和早餐':''].filter(Boolean).join('・');
+  // 說了菜單上沒有的東西，要先講清楚，不能假裝沒聽到
+  const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORES.length} 家店裡沒有${m}，要不要改吃這些？`;
   if(!top.length){const closed=when==null&&!STORES.some(s=>openAt(s[1],nowMin()));
     d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;return}
-  d.innerHTML=`幫你找到這幾個：<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';
+  d.innerHTML=`${lead}<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';
   pick(d,i=>{say(esc(top[i].item),1);confirmOrder(top[i],{when})})}
 
 // 4. 確認：數量、同店加點、備註、送達時間，再下單
@@ -240,11 +258,11 @@ async function track(o){busy=true;const steps=[o.when!=null?'已預約':'訂單�
     st.textContent=`${steps[i]}（${i+1}/6）・`+(i===5?'已經到了':o.when!=null?`${hm(o.when)} 送到`:`預計還要 ${left} 分鐘`);
     bar.style.width=(i+1)/6*100+'%';chat.scrollTop=chat.scrollHeight;
     await Promise.race([wait(1800),stop]);
-    if(cancelled){st.textContent='訂單已取消';bar.style.width='0';record(o,'cancelled');say('取消訂單',1);busy=false;
+    if(cancelled){st.textContent='訂單已取消';bar.style.width='0';record(o,'cancelled');say('取消訂單',1);idle();
       return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}}
   cb.parentNode.remove();
   S.spent+=o.total;S.n++;S.last={store:o.store,items:o.items.map(({item,qty})=>({item,qty})),note:o.note};record(o,'done');
-  await wait(1200);busy=false;feedback(o)}
+  await wait(1200);idle();feedback(o)}
 
 // 5. 滿意度，修正偏好
 function feedback(o){
