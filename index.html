@@ -136,11 +136,19 @@ async function search(t){busy=true;
 function confirmOrder(o){say(o.item,1);
   const d=say(`${o.p}・${o.store}<br>${o.item} ${o.price} 元${o.fee==null?'，外送費未登入看不到，結帳時才顯示':'＋外送 '+o.fee+' 元，共 <b>'+o.total+' 元</b>'}，約 ${o.eta} 分鐘。<div class="r"><button class="f" data-v="y">確認下單</button><button data-v="n">取消</button></div>`);
   pick(d,v=>{if(v==='n'){say('取消',1);say('好，沒有下單。')}else{say('確認下單',1);track(o)}})}
+// 店家開始製作前可以取消（跟外送平台一樣），之後按鈕會鎖住
 async function track(o){busy=true;const steps=['訂單已送出','店家已接單','製作中','外送員已取餐','配送中','已送達'];
-  const d=say('<span></span><div class="bar"><i></i></div><small>模擬訂單，不會真的付款</small>'),st=d.firstChild,bar=d.querySelector('i');
+  const d=say('<span></span><div class="bar"><i></i></div><small>模擬訂單，不會真的付款</small><div class="r"><button data-v="c">取消訂單</button></div>'),st=d.firstChild,bar=d.querySelector('i'),cb=d.querySelector('button');
+  let cancel,cancelled=false;const stop=new Promise(r=>cancel=r);
+  cb.onclick=()=>{if(cb.disabled)return;cancelled=true;cb.disabled=true;cancel()};
   for(let i=0;i<6;i++){const left=Math.round(o.eta*(5-i)/5);
+    if(i===2){cb.disabled=true;cb.textContent='店家已開始製作，無法取消'}
     st.textContent=`${steps[i]}（${i+1}/6）・`+(left?`預計還要 ${left} 分鐘`:'已經到了');
-    bar.style.width=(i+1)/6*100+'%';chat.scrollTop=chat.scrollHeight;await wait(1800)}
+    bar.style.width=(i+1)/6*100+'%';chat.scrollTop=chat.scrollHeight;
+    await Promise.race([wait(1800),stop]);
+    if(cancelled){st.textContent='訂單已取消';bar.style.width='0';say('取消訂單',1);busy=false;
+      return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}}
+  cb.parentNode.remove();
   S.spent+=o.total;S.n++;save();await wait(1200);busy=false;feedback(o)}
 
 // 5. 滿意度，修正偏好
