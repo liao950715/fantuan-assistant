@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>飯糰助理・自動檢查</title>
+<style>
+:root{--c:#B4532A;--line:rgba(180,83,42,.22)}
+body{margin:0 auto;max-width:760px;padding:16px;color:var(--c);font:15px/1.6 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+h1{font-size:20px}
+li{border-bottom:1px solid var(--line);padding:6px 0;list-style:none}
+.no{font-weight:bold}
+small{opacity:.75}
+</style>
+</head>
+<body>
+<h1>飯糰助理・自動檢查</h1>
+<p id="sum"></p>
+<ul id="list"></ul>
+<script src="core.js"></script>
+<script src="tests.js"></script>
+<script>
+const R=TEST_RESULTS,pass=R.filter(r=>r.ok).length,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+document.getElementById('sum').textContent=`${pass}／${R.length} 通過${pass===R.length?'，全部通過':''}`;
+document.getElementById('list').innerHTML=R.map(r=>`<li class="${r.ok?'':'no'}">${r.ok?'✓ 通過':'✗ 不通過'}　[${esc(r.part)}] ${esc(r.name)}${r.ok?'':`<br><small>${esc(r.err)}</small>`}</li>`).join('');
+</script>
+</body>
+</html>

@@ -4,28 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>飯糰助理</title>
-<meta name="claude:search" content="飯糰助理是一個模擬外送點餐的 AI 代理人聊天室。跟它說想吃什麼，它會從 Uber Eats 與 foodpanda 的店家快照中，列出備選讓你選，確認後模擬下單與追蹤，餐後依滿意度修正記住的偏好。畫面只有白底加一個暖色的一欄對話。又稱用餐小秘書、外送助理。">
+<meta name="claude:search" content="飯糰助理是一個模擬外送點餐的 AI 代理人聊天室，分成智慧鬧鐘、需求對話、解決方案、代理人、智慧學習五個部分。吃飯時間會主動開口，跟它說想吃什麼，它會從 Uber Eats 與 foodpanda 的店家快照中列出備選，確認後模擬下單與追蹤，吃完把感想記成規則。旁邊的後台畫面列出五個部分之間的交接資料。又稱用餐小秘書、外送助理。">
 <style>
 /* 聊天室；白色加一個顏色 */
 :root{--bg:#fff;--c:#B4532A;--line:rgba(180,83,42,.22);color-scheme:light}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--c);font:16px/1.6 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+body{display:flex;justify-content:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-main{height:100%;max-width:560px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column}
-header{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+main{height:100%;flex:0 1 560px;min-width:0;padding:0 16px;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
 header b{font-size:18px}
+header .r{flex-wrap:nowrap}
 #chat{flex:1;overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:14px}
 .m{max-width:90%;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
 .m.me{align-self:flex-end;background:var(--c);color:var(--bg);padding:8px 14px;border-radius:18px}
 .m small{opacity:.7}
 .o{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--c);font:inherit;cursor:pointer}
 .o:hover:not(:disabled){border-color:var(--c)}
-.r{display:flex;flex-wrap:wrap;gap:8px}
-button{font:inherit;cursor:pointer;border:1px solid var(--c);background:var(--bg);color:var(--c);border-radius:999px;padding:5px 14px}
+.r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,a.btn{font:inherit;cursor:pointer;border:1px solid var(--c);background:var(--bg);color:var(--c);border-radius:999px;padding:5px 14px;text-decoration:none;white-space:nowrap}
 button.f{background:var(--c);color:var(--bg)}
 button:disabled{opacity:.4;cursor:default}
 :focus-visible{outline:2px solid var(--c);outline-offset:2px}
-form{display:flex;gap:8px;padding:12px 0 16px;border-top:1px solid var(--line)}
+form{display:flex;gap:8px}
+#f{padding:12px 0 16px;border-top:1px solid var(--line)}
+.m form{width:100%}
 input{flex:1;min-width:0;font:inherit;color:var(--c);border:1px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--bg)}
 input::placeholder{color:var(--c);opacity:.5}
 .bar{width:220px;max-width:100%;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
@@ -36,95 +40,116 @@ input::placeholder{color:var(--c);opacity:.5}
 .line button{padding:0 10px}
 button[aria-pressed=true]{background:var(--c);color:var(--bg)}
 select{font:inherit;color:var(--c);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--bg)}
+/* 後台畫面：寬螢幕放右邊，窄螢幕蓋滿 */
+aside{display:none;flex:0 0 380px;height:100%;overflow-y:auto;border-left:1px solid var(--line);padding:0 16px 24px;font-size:14px}
+body.log aside{display:block}
+@media (max-width:959px){body.log aside{position:fixed;inset:0;background:var(--bg);z-index:5;border:0}}
+aside .ph{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+aside h4{margin:18px 0 6px}
+.h{border-bottom:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:2px}
+.h small,aside>small{opacity:.7}
+.kv{display:grid;grid-template-columns:84px 1fr;gap:0 8px}
+.kv span:nth-child(odd){opacity:.7;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.demo{font-size:13px;opacity:.8}
 </style>
 </head>
 <body>
 <main>
-<header><b>飯糰助理</b></header>
+<header><span><b>飯糰助理</b> <span class="demo" id="mode"></span></span><span class="r"><button id="wakeBtn" title="不等吃飯時間，讓小秘書馬上開口">叫我</button><button id="logBtn" aria-expanded="false">後台</button><a class="btn" id="demoBtn"></a></span></header>
 <section id="chat" aria-live="polite"></section>
 <form id="f"><input id="q" autocomplete="off" placeholder="想吃什麼？例如：粥、150 元內、快一點"><button class="f">送出</button></form>
 </main>
+<aside id="panel" aria-label="後台"></aside>
+<script src="core.js"></script>
 <script>
-// 真實快照：2026-12-17 晚上以「中原大學（中壢區中北路200號）」為外送地址，未登入瀏覽兩個平台取得
-// [平台, 店名, 餐點, 類型, 價格, 外送費(null=未登入看不到), 分鐘, 評分, 辣]
-const FP='foodpanda',UE='Uber Eats';
-const STORES=[
-[FP,'公路便當',9,25,4.8,[['排骨飯便當','飯',140],['雞腿飯便當','飯',160],['焢肉飯便當','飯',140],['牛腩飯便當','飯',160],['苦瓜排骨湯','湯',80],['金針排骨湯','湯',80],['蘿蔔排骨湯','湯',80]]],
-[FP,'阿伯滷肉飯 (中壢中山東店)',9,15,4.5,[['滷肉飯','飯',54],['滷肉飯加蛋','飯',66],['香菇肉羹飯','飯',85],['魷魚羹飯','飯',85],['雞絲飯','飯',105],['蛋炒飯','飯',90],['1號套餐 魯肉飯、鱈魚丸湯','飯',102],['2號套餐 魯肉飯、蛋、貢丸湯','飯',116],['3號套餐 炒麵、可口魚丸湯','麵',102]]],
-[FP,'郝記廣東粥',9,10,4.6,[['皮蛋瘦肉粥','粥',134],['香菇瘦肉粥','粥',134],['蔬菜粥','粥',134],['地瓜粥','粥',114],['雞肉粥','粥',134],['鮮魚粥','粥',154],['蕃茄牛肉粥','粥',154],['泡菜牛肉粥','粥',154,1]]],
-[FP,'平價水餃麵食館',9,15,4.8,[['10顆高麗菜水餃套餐','水餃',92],['10顆韭菜水餃套餐','水餃',92],['10顆高麗菜煎餃套餐','水餃',100],['家常牛肉麵（6塊牛肉）','麵',118],['家常牛肉湯麵（無牛肉）','麵',71],['豬豬咖喱飯','飯',103],['溫潤藥膳排骨','湯',111]]],
-[FP,'すき家 Sukiya (桃園中壢中原店)',9,10,4.8,[['牛肉鹽醬蔬菜丼','丼',168],['溫玉牛肉鹽醬蔬菜丼','丼',193],['香辣牛肉鹽醬蔬菜丼','丼',178,1],['燒烤雞肉鹽醬蔬菜丼','丼',218],['牛肉壽喜燒鍋 套餐','鍋',249]]],
-[FP,'柯小弟日式炒烏龍',9,10,4.8,[['日式豬肉炒烏龍','麵',168],['日式牛肉炒烏龍','麵',178],['日式德腸炒烏龍','麵',168],['椒麻豬肉炒烏龍','麵',178,1],['日式豬肉炒麵','麵',168]]],
-[FP,'粥大福 (中壢中山東店)',23,10,4.9,[['皮蛋瘦肉粥','粥',130],['青青菜菜粥','粥',130],['吻仔魚瘦肉粥','粥',130],['花菇燉雞粥','粥',145],['滑蛋牛肉粥','粥',145],['台式肉燥竹筍鹹粥','粥',145],['台式肉燥炒烏龍','麵',170],['蛤蜊絲瓜粥','粥',180]]],
-[UE,'麥味登 中壢中原大學店',null,13,4.8,[['巧達濃湯','湯',60],['鮪魚蛋餅','早餐',70],['薯餅蛋塔','早餐',60],['嫩雞沙拉','沙拉',140],['椒麻雞塊','早餐',70,1],['香檸雞柳','早餐',60]]],
-[UE,'馥香蛋包飯 炒飯 炒麵 專賣店',null,10,4.8,[['蝦仁炒飯','飯',135],['牛肉蛋包飯','飯',135],['雞肉蛋包飯','飯',135],['什錦蛋包飯','飯',135],['海鮮湯麵','麵',135],['超值選1:香腸叉燒蛋炒飯＋貢丸湯','飯',175]]],
-[UE,'咖丼咖丼 中原總店',null,10,4.8,[['日式豬肉丼飯','丼',169],['日式牛肉丼飯','丼',179],['日式豬肉咖哩飯','飯',179],['日式牛肉咖哩飯','飯',189],['日式豬肉炒烏龍','麵',169],['日式牛肉咖哩烏龍麵','麵',199]]],
-[UE,'有料食堂 中原旗艦店',null,10,4.8,[['滷肉飯套餐','飯',85],['高麗菜水餃套餐','水餃',99],['韭菜水餃套餐','水餃',99],['湯包套餐','水餃',110],['皮蛋拌麵套餐','麵',110],['抄手拌麵套餐','麵',119],['大腸麵線','麵',88],['膠Ｑ爌豬飯套餐','飯',149],['麻辣滷肉飯套餐','飯',100,1]]],
-[UE,'匾十堂 手作餛飩專賣 中壢總店',null,16,4.7,[['鮮肉扁食麵','麵',133],['梅干肉燥飯','飯',158],['鮮蝦大餛飩麵','麵',188],['鮮蝦大餛飩湯(大)','湯',202],['漁村紫菜蛋花湯','湯',67],['香辣．鮮蝦大餛飩麵','麵',215,1]]],
-[UE,'粥大福 中壢中山店',null,10,4.8,[['皮蛋瘦肉粥','粥',130],['吻仔魚瘦肉粥','粥',130],['花菇燉雞粥','粥',145],['滑蛋牛肉粥','粥',145],['蛤蜊絲瓜粥','粥',180],['肉絲雞湯麵','麵',160],['川味麻辣麵','麵',185,1]]],
-[UE,'牛丁次郎坊x內壢支店 燒肉丼專科',null,20,4.8,[['京都次郎豚肉丼','丼',149],['炙燒牛後腹肉丼','丼',168],['南蠻椒麻地雞丼','丼',218,1],['奈良極上炭燒雞腿丼','丼',228]]]
-];
-// Uber Eats 未登入看不到運費：先用估計值算預算，畫面標「估」
-const EST_FEE=30;
-// 營業時間：快照沒抓到，以下是估計（一天中的分鐘數，[開, 關)）；為了晚上也能展示，預設開到半夜 12 點
-const DEF_HOURS=[[630,1440]],HOURS={'麥味登 中壢中原大學店':[[390,810]]};
-const DATA=STORES.flatMap(([p,store,fee,eta,rating,items])=>items.map(([item,cat,price,spicy])=>({p,store,item,cat,price,fee:fee??EST_FEE,est:fee==null,eta,rating,spicy:spicy||0}))).map((o,id)=>({id,...o}));
+// 畫面這一層：只負責說話、按鈕和後台；判斷都在 core.js 的五個部分
+const DEMO=new URLSearchParams(location.search).has('demo');
+const DATA=Core.rows(DEMO?Core.DEMO_STORES:Core.STORES),STORE_N=(DEMO?Core.DEMO_STORES:Core.STORES).length;
+const PLACE=DEMO?'宿舍':'中原大學',NEXT_EVENT=DEMO?1020:null; // 展示：牛肉麵故事 17:00 有事
+const {hm,EST_FEE}=Core,FP='foodpanda',UE='Uber Eats';
+// 店家頁面網址：組員實際查過再填，例如 '公路便當':'https://www.foodpanda.com.tw/restaurant/...'；沒填就開平台搜尋結果
+const PAGES={};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let sample=null;window.claude?.use?.('sample').then(f=>sample=f).catch(()=>{});
 
-// 記憶
-const DEF={cap:200,weekly:1000,maxEta:35,avoid:[],noSpicy:false,likes:{},stores:{},spent:0,n:0,asked:'',week:'',orders:[],last:null};
+// 記憶（展示模式另外存，不影響平常的資料）
+const KEY=DEMO?'fantuan-demo':'fantuan2';
+const DEF={cap:DEMO?150:200,weekly:1000,maxEta:35,avoid:DEMO?['香菜']:[],noSpicy:false,likes:{},stores:{},spent:0,n:0,asked:'',week:'',orders:[],last:null,
+  rules:[],log:[],seq:0,active:null,pendingFb:null,wake:null};
 let S=JSON.parse(JSON.stringify(DEF)),busy=false;
-try{Object.assign(S,JSON.parse(localStorage.getItem('fantuan2')||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem('fantuan2',JSON.stringify(S))}catch(e){}};
-const chat=document.getElementById('chat'),q=document.getElementById('q');
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const chat=document.getElementById('chat'),q=document.getElementById('q'),panel=document.getElementById('panel');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function say(html,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
-// 忙完：解除忙碌、收掉「等我一下」提示
 const idle=()=>{busy=false;chat.querySelectorAll('.wait').forEach(x=>x.remove())};
 const lock=d=>d.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
 const pick=(d,fn)=>d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){lock(d);fn(b.dataset.v)}};
 
-// 時間：分鐘數，>=1440 表示明天
-const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()};
-const hm=m=>(m>=1440?'明天 ':'')+String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-const openAt=(store,m)=>(HOURS[store]||DEF_HOURS).some(([a,b])=>m%1440>=a&&m%1440<b);
-// 每週一歸零本週花費
+// 時間：一天中的分鐘數。展示模式固定從 15:00 開始走
+const T0=Date.now();
+const nowMin=()=>{if(DEMO)return 900+Math.floor((Date.now()-T0)/60000);const n=new Date();return n.getHours()*60+n.getMinutes()};
 const weekKey=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.toDateString()};
 function rollWeek(){const k=weekKey();if(S.week!==k){S.week=k;S.spent=0;save()}}
 rollWeek();
 
-// 天氣：中原大學附近的即時氣溫（Open-Meteo，免金鑰）；抓不到就用季節
-const HOT=o=>['湯','粥','鍋'].includes(o.cat)||/湯|粥|鍋/.test(o.item);
-const FRESH=o=>!HOT(o)&&o.cat==='沙拉'||!HOT(o)&&/蔬菜|沙拉|苦瓜|絲瓜|蘿蔔|青菜|涼/.test(o.item);
-const SOURHOT=o=>o.spicy||/酸|泡菜|蕃茄|番茄|椒麻|麻辣|咖[哩喱]/.test(o.item);
+// ── 後台畫面：每一筆交接資料 ──
+const HANDOFF={Wake:['①','啟動需求對話','智慧鬧鐘','需求對話'],Need:['②','此次需求的規格','需求對話','解決方案'],Proposal:['③','可執行的解決方案','解決方案','需求對話'],
+  Consent:['④','方案確認','需求對話','代理人'],Order:['⑤','訂購單','代理人','需求對話、智慧學習'],Feedback:['⑥','反饋','需求對話','智慧學習'],Rule:['⑦','更新後的偏好','智慧學習','解決方案']};
+function handoff(code,fields,note=''){S.log.push({code,t:hm(nowMin()%1440),fields,note});S.log=S.log.slice(-80);save();renderPanel()}
+const val=v=>Array.isArray(v)?v.join('、')||'（無）':v===''||v==null?'（無）':String(v);
+function renderPanel(){if(!document.body.classList.contains('log'))return;
+  panel.innerHTML=`<div class="ph"><b>後台</b><span class="r"><button data-a="clr">清空紀錄</button><button data-a="close">關閉</button></span></div>
+<small>五個部分每一步交給下一步的資料，欄位照全班規格 SPEC.md。</small>
+${S.log.length?S.log.map(x=>{const [n,name,from,to]=HANDOFF[x.code];return `<div class="h"><b>${n} ${name}（${x.code}）</b><small>${from} → ${to}・${x.t}</small>
+<div class="kv">${Object.entries(x.fields).map(([k,v])=>`<span>${k}</span><span>${esc(val(v))}</span>`).join('')}</div>${x.note?`<small>${esc(x.note)}</small>`:''}</div>`}).join(''):'<p>還沒有交接紀錄。按「叫我」開始。</p>'}
+<h4>學到的規則</h4>${S.rules.length?S.rules.map(r=>`<div class="line"><span>${esc(r.store)}・${esc(r.object)}：${esc(r.rule)}</span><button data-a="del" data-v="${r.id}">刪除</button></div>`).join(''):'<small>還沒有。</small>'}`;
+  panel.scrollTop=panel.scrollHeight}
+panel.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a==='close')togglePanel(false);
+  if(b.dataset.a==='clr'){S.log=[];save();renderPanel()}
+  if(b.dataset.a==='del')delRule(b.dataset.v)};
+const logBtn=document.getElementById('logBtn');
+function togglePanel(on){document.body.classList.toggle('log',on);logBtn.setAttribute('aria-expanded',on);renderPanel()}
+logBtn.onclick=()=>togglePanel(!document.body.classList.contains('log'));
+document.getElementById('wakeBtn').onclick=()=>auto(true);
+const demoBtn=document.getElementById('demoBtn');
+demoBtn.textContent=DEMO?'離開展示':'展示';demoBtn.href=DEMO?location.pathname:'?demo';
+demoBtn.title=DEMO?'回到平常模式':'用全班範例的店家跑牛肉麵故事';
+document.getElementById('mode').textContent=DEMO?'展示模式':'';
+
+// 天氣：中原大學附近的即時氣溫（Open-Meteo，免金鑰）；抓不到就用季節。展示模式不看天氣
 let W=null;
-async function weather(){if(W&&Date.now()-W.at<30*60e3)return W;
+async function weather(){if(DEMO)return {t:null,kind:'',demo:true};if(W&&Date.now()-W.at<30*60e3)return W;
   try{const c=new AbortController();setTimeout(()=>c.abort(),3000);
     const j=await(await fetch('https://api.open-meteo.com/v1/forecast?latitude=24.957&longitude=121.241&current=temperature_2m',{signal:c.signal})).json();
     const t=Math.round(j.current.temperature_2m);W={t,at:Date.now(),kind:t<=18?'cold':t>=28?'hot':''};
   }catch(e){const mo=new Date().getMonth()+1;W={t:null,at:Date.now(),kind:[12,1,2].includes(mo)?'cold':[6,7,8,9].includes(mo)?'hot':''}}
   return W}
-const wText=w=>(w.t!=null?`中壢現在 ${w.t}°C`:'抓不到即時天氣，用季節判斷')+(w.kind==='cold'?'，偏冷':w.kind==='hot'?'，偏熱':'');
+const wText=w=>w.demo?'展示模式：宿舍，17:00 有事':(w.t!=null?`中壢現在 ${w.t}°C`:'抓不到即時天氣，用季節判斷')+(w.kind==='cold'?'，偏冷':w.kind==='hot'?'，偏熱':'');
 
-// 1. 定期任務
-function ask(why){say(`要幫你叫外送嗎？想吃什麼直接跟我說。<small>${why}</small>`)}
-function auto(){ // 真實時鐘：每個用餐時段主動問一次
-  rollWeek();
-  const n=new Date(),m=n.getHours()*60+n.getMinutes(),meal=m>=660&&m<=810?'午餐':m>=1020&&m<=1170?'晚餐':'';
-  const key=n.toDateString()+meal;
-  if(!meal||busy||S.asked===key||S.weekly-S.spent<80)return;
-  S.asked=key;save();ask(`${meal}時間到了，本週預算還剩 ${S.weekly-S.spent} 元。`);
-}
+// ═════ 01 智慧鬧鐘 ═════ 11:30 午餐、18:30 晚餐主動開口；按「叫我」馬上開口
+function auto(force){
+  rollWeek();if(busy){if(force)say('<small>我還在忙上一步，等一下再叫我。</small>');return}
+  if(force&&S.active)return say('這一餐已經有訂單在送了，先不吵你。');
+  const today=DEMO?'demo':new Date().toDateString(),asked=S.asked.startsWith(today+'|')?S.asked.slice(today.length+1):'';
+  const r=Core.alarm({now:nowMin(),place:PLACE,nextEvent:NEXT_EVENT,asked,active:!!S.active,force,budgetLeft:S.weekly-S.spent});
+  if(!r.speak)return;
+  S.asked=today+'|'+r.key;S.wake={deadline:Core.parseHM(r.wake.deadline)};save();handoff('Wake',r.wake);
+  say(`${DEMO?'老闆，您想吃點什麼嗎？':'要幫你叫外送嗎？想吃什麼直接跟我說。'}<small>${r.why}${NEXT_EVENT?'':`，${r.wake.deadline} 前送到`}。本週預算還剩 ${S.weekly-S.spent} 元。</small>`)}
 
-// 2. 聽需求
+// ═════ 02 需求對話 ═════
+const FB_CHIPS=['很好吃','太甜','太辣','太鹹','太慢','份量太少','太貴','沒有'];
+const isFeedback=t=>FB_CHIPS.includes(t)||!Core.learn({taskID:'',text:t},{store:'',items:['']}).raw;
 document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.trim();if(!t)return;
-  // 還在找餐或送餐中：告訴使用者等一下，字留在輸入框
   if(busy){if(!chat.lastElementChild.classList.contains('wait'))say('<small>等我一下，上一步還在跑；跑完再按一次送出。</small>').classList.add('wait');return}
   q.value='';say(esc(t),1);rollWeek();
+  if(S.pendingFb&&isFeedback(t))return doFeedback(t);
   if(/記憶|偏好/.test(t)&&t.length<8)return memory();
+  if(/規則/.test(t)&&t.length<8)return rules();
   if(/紀錄|記錄|訂單/.test(t)&&t.length<8)return history();
-  if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();return say('記憶已清除。')}
+  if(/後台/.test(t)&&t.length<6)return togglePanel(true);
+  if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();renderPanel();return say('記憶已清除。')}
   if(/跟上次一樣|老樣子|再點一次|再來一份/.test(t))return reorder();
   if(/記住|以後|我不吃|上限|預算/.test(t))return remember(t);
   search(t)};
@@ -134,104 +159,72 @@ function remember(t){const got=[];
   const n=t.match(/(\d+)/);if(n){S.cap=+n[1];got.push(`每餐上限 ${S.cap} 元`)}
   save();say(got.length?'記住了：'+got.join('、')+'。':'我沒聽懂要記什麼，可以說「以後不吃辣」或「每餐上限 120」。')}
 function memory(){const f=o=>Object.entries(o).filter(e=>e[1]).map(([k,v])=>k+(v>0?' +':' ')+v).join('、')||'還沒有';
-  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}`)}
-// 8. 訂單紀錄
+  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}<br>學到的規則：${S.rules.length} 條<small>輸入「規則」看內容或刪掉。</small>`)}
+function rules(){if(!S.rules.length)return say('還沒有學到規則。吃完一餐跟我說感想，例如「冬瓜茶太甜」。');
+  const d=say('我學到的規則（只用在那家店的那樣東西）：'+S.rules.map(r=>`<div class="line"><span>${esc(r.store)}・${esc(r.object)}：${esc(r.rule)}</span><button data-v="${r.id}">刪除</button></div>`).join(''));
+  d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){b.disabled=true;delRule(b.dataset.v)}}}
+function delRule(id){const r=S.rules.find(x=>x.id===id);if(!r)return;S.rules=Core.removeRule(S.rules,id);save();renderPanel();
+  say(`刪掉了：${esc(r.store)}・${esc(r.object)}：${esc(r.rule)}。下次推薦不會再用它。`)}
 function history(){const from=new Date(S.week),wk=S.orders.filter(r=>new Date(r.t)>=from);
   if(!wk.length)return say('這週還沒有訂單。');
   say('這週的訂單：<br>'+wk.map(r=>{const d=new Date(r.t);return `${d.getMonth()+1}/${d.getDate()} ${hm(d.getHours()*60+d.getMinutes())}・${esc(r.store)}・${r.items.map(x=>esc(x.item)+'×'+x.qty).join('、')}・${r.total} 元${r.status==='cancelled'?'（已取消）':''}`}).join('<br>')+`<small>本週已花 ${S.spent}／${S.weekly} 元（取消的不算）</small>`)}
-// 4. 再點一次
 function reorder(){const L=S.last,menu=L?DATA.filter(x=>x.store===L.store):[];
   const items=L?L.items.filter(x=>menu.some(y=>y.item===x.item)):[];
   if(!items.length)return say('還沒有可以重複的訂單，先點一次吧。');
   confirmOrder(menu.find(y=>y.item===items[0].item),{items,note:L.note})}
 
-// 3. 自己瀏覽，列出結果
-// 7. 「12 點送到」「6 點半到」→ 預約時間（分鐘數）；過了今天的時間就當明天
-function parseWhen(t){const m=t.match(/(\d{1,2})\s*(?:[:：]\s*(\d{2})|點\s*(半|\d{1,2})?\s*分?)\s*前?\s*(?:送到|到|送|吃)/);
-  if(!m)return null;let h=+m[1];const mi=m[2]?+m[2]:m[3]==='半'?30:+(m[3]||0);
-  if(h<12&&(/下午|晚上|傍晚/.test(t)||(h<=9&&!/早上|上午|早餐/.test(t))))h+=12;
-  let w=h*60+mi;if(w<=nowMin())w+=1440;return w}
-// 從這句話挑出「想吃的東西」：去掉口語、時間、預算和條件詞，剩下的詞拿去比對菜單
-const CATS=[...new Set(DATA.map(o=>o.cat))];
-const NOT_FOOD=/\d{1,2}\s*(?:[:：]\s*\d{2}|點\s*(?:半|\d{1,2})?\s*分?)\s*前?\s*(?:送到|到|送|吃)?|\d+\s*(?:元|塊|以?內)?|有沒有|想要|想|要|我|吃|喝|來|一[個份碗杯盒]|給我|幫我點|幫我|點餐|叫|外送|今天|今晚|現在|明天|早上|上午|中午|下午|傍晚|晚上|半夜|宵夜|消夜|午餐|晚餐|東西|好吃|的|了|啦|吧|呢|嗎|喔|耶|一下|一點|快一?點|趕|快|便宜|平價|清淡|健康|清爽|輕食|不.{0,2}辣|素食?|隨便|都可以|什麼|推薦|好餓|餓|送到|和|跟|或|還有|[，,。！!？?、～~\s]/g;
-function wants(t){
-  const words=[...new Set(t.replace(NOT_FOOD,'|').split('|').filter(x=>x.length>=2||CATS.includes(x)))];
-  const hit=x=>DATA.some(o=>o.item.includes(x)||o.store.includes(x)||o.cat===x);
-  const miss=words.filter(x=>!hit(x));
-  return {hits:words.filter(hit),miss,near:CATS.filter(c=>miss.some(x=>x.includes(c)))}}
-function rank(t,when,w,hits=[]){
-  const r={cap:+(t.match(/(\d+)\s*(?:元|塊|以?內)/)||[])[1]||0,fast:/快|趕/.test(t),noSpicy:/不.{0,2}辣/.test(t),light:/清淡|健康|清爽|輕食/.test(t)};
-  const cap=Math.min(r.cap||1e9,S.cap,S.weekly-S.spent);
-  // 5. 最近三餐都同一類，就換換口味（這次有指名就不換）
-  const done=S.orders.filter(x=>x.status==='done').slice(-3);
-  const bored=done.length===3&&done.every(x=>x.cat===done[0].cat)&&!t.includes(done[0].cat)?done[0].cat:'';
-  const pool=DATA.map(o=>{const total=o.price+o.fee,why=[];
-    // 1. 營業時間：盡快送看現在，預約看開始做的時間
-    if(when!=null?(when<nowMin()+o.eta||!openAt(o.store,when-o.eta)):!openAt(o.store,nowMin()))return null;
-    if(total>cap||o.eta>S.maxEta||(o.spicy&&(S.noSpicy||r.noSpicy))||S.avoid.some(a=>o.item.includes(a))||(S.stores[o.store]||0)<=-2)return null;
-    let s=o.rating*10-total/10-o.eta/3;const lk=S.likes[o.cat]||0,st=S.stores[o.store]||0;
-    const named=hits.find(x=>x.length>=2&&(o.item.includes(x)||o.store.includes(x)));
-    if(named){s+=35;why.push('有你說的'+named)}
-    if(t.includes(o.cat)){s+=30;why.push('你想吃'+o.cat)}
-    if(lk){s+=lk*8;if(lk>0)why.push('你喜歡'+o.cat)}
-    if(st){s+=st*6;if(st>0)why.push('上次滿意這家')}
-    if(r.fast){s-=o.eta;if(o.eta<=20)why.push('送得快')}
-    if(r.light&&['粥','湯','沙拉'].includes(o.cat)){s+=30;why.push('清爽')}
-    if(bored&&o.cat===bored)s-=60;
-    // 天氣：冷天推熱的；熱天推清爽或酸辣，少推熱湯
-    if(w.kind==='cold'&&HOT(o)){s+=15;why.push('天冷吃熱的')}
-    if(w.kind==='hot'){if(FRESH(o)){s+=15;why.push('天熱吃清爽')}else if(SOURHOT(o)){s+=15;why.push('天熱吃酸辣開胃')}else if(HOT(o)&&!t.includes(o.cat))s-=8}
-    return {...o,total,s,why:why.slice(0,3).join('、')||'評分 '+o.rating};
-  }).filter(Boolean).sort((a,b)=>b.s-a.s);
-  return {pool,bored}}
-// 交給 Claude 理解這次的要求；無法使用時退回關鍵字比對
-async function choose(t,when,w,hits){
-  const {pool,bored}=rank(t,when,w,hits);if(!pool.length)return {top:[],bored};
-  if(sample)try{
+// 一句話 → ② 這一餐的條件 → 03 解決方案 → ③ 推薦
+async function choose(t,res,w){const pool=res.proposals;
+  if(sample&&pool.length)try{
     const out=await sample.json(`你是外送助理。使用者這次說：「${t}」。
-已記住的類型喜好（正數喜歡、負數不喜歡）：${JSON.stringify(S.likes)}
-天氣：${wText(w)}。天冷優先推熱湯熱食；天熱優先推清爽或酸辣開胃的。${bored?`使用者最近連續三餐都吃${bored}，除非這次指名，請換別的類型。`:''}
-候選餐點（都已符合預算、禁忌與營業時間）：${JSON.stringify(pool.map(o=>({id:o.id,餐點:o.item,店家:o.store,類型:o.cat,合計元:o.total,分鐘:o.eta,評分:o.rating})))}
-依照這次的要求，挑出最合適的最多 5 個並排序。真的不符合要求的不要硬選；都不合適就回空陣列。
-只回 JSON：{"picks":[{"id":數字,"why":"15 字內的推薦原因"}],"note":"沒有合適選項時用一句話說明，否則空字串"}`,{modelTier:'quick'});
-    const top=(out.picks||[]).map(p=>{const o=pool.find(x=>x.id===p.id);return o&&{...o,why:esc(p.why||'')}}).filter(Boolean).slice(0,5);
-    return {top,note:esc(out.note||''),bored};
+天氣：${wText(w)}。${res.bored?`使用者最近連續三餐都吃${res.bored}，除非這次指名，請換別的類型。`:''}
+候選餐點（都已符合預算、不吃的東西、營業時間和最晚時間）：${JSON.stringify(pool.map(o=>({id:o.id,餐點:o.items,店家:o.store,合計元:o.total,分鐘:o.etaMinutes,理由:o.reasons})))}
+依照這次的要求，挑出最合適的最多 5 個並排序。只能從候選裡選，不能自己編餐點、價格或時間。都不合適就回空陣列。
+只回 JSON：{"picks":[{"id":數字}],"note":"沒有合適選項時用一句話說明，否則空字串"}`,{modelTier:'quick'});
+    const top=(out.picks||[]).map(p=>pool.find(x=>x.id===p.id)).filter(Boolean).slice(0,5);
+    if(top.length||out.note)return {top,note:esc(out.note||'')};
   }catch(e){}
-  return {top:pool.slice(0,5),bored}}
-async function search(t){busy=true;let when=parseWhen(t),late='';
-  if(when!=null&&when<nowMin()+15){late=`${hm(when)} 太趕了，改成盡快送`;when=null}
-  const d=say('<small>正在瀏覽 Uber Eats…</small>'),wp=weather();await wait(900);
-  d.innerHTML='<small>正在瀏覽 foodpanda…</small>';await wait(900);
-  d.innerHTML='<small>看天氣、營業時間，比對你的偏好與限制…</small>';const w=await wp;
-  const {hits,miss,near}=wants(t),m=esc(miss.join('、'));
-  const {top,note,bored}=await choose(t,when,w,hits);idle();
-  const head=[wText(w),when!=null?hm(when)+' 送到':'',late,bored?`你最近連續三餐都吃${bored}，這次幫你換換口味`:'',miss.length&&!hits.length&&!near.length?'這份快照主要是便當、粥、麵、丼飯、水餃和早餐':''].filter(Boolean).join('・');
+  return {top:pool.slice(0,5)}}
+async function search(t){busy=true;const now=nowMin();let when=Core.parseWhen(t,now),late='';
+  if(when!=null&&when<now+15){late=`${hm(when)} 太趕了，改成盡快送`;when=null}
+  const dl=S.wake&&S.wake.deadline>now?S.wake.deadline:null;
+  const nd=Core.need(t,{place:PLACE,deadline:dl,now,prefs:S,when});handoff('Need',nd);
+  const d=say(`<small>正在瀏覽${DEMO?'示意店家':' Uber Eats'}…</small>`),wp=weather();await wait(900);
+  if(!DEMO){d.innerHTML='<small>正在瀏覽 foodpanda…</small>';await wait(900)}
+  d.innerHTML='<small>看天氣、營業時間，比對你的偏好與規則…</small>';const w=await wp;
+  const {hits,miss,near}=Core.wants(t,DATA),m=esc(miss.join('、'));
+  const res=Core.solve(nd,{data:DATA,now,prefs:S,rules:S.rules,orders:S.orders,weather:w,text:t,when,hits,budgetLeft:S.weekly-S.spent});
+  const {top,note}=await choose(t,res,w);idle();
+  if(top.length){const {store,items,total,etaMinutes,reasons}=top[0];handoff('Proposal',{store,items,total,etaMinutes,reasons},`這裡列第一名；共 ${res.proposals.length} 個可以，排除 ${res.out.length} 個`)}
+  else handoff('Proposal',{store:'',items:'',total:'',etaMinutes:'',reasons:''},res.relax||note||'沒有推薦');
+  const head=[wText(w),when!=null?hm(when)+' 送到':nd.deadline+' 前送到',late,res.bored?`你最近連續三餐都吃${res.bored}，這次幫你換換口味`:'',!DEMO&&miss.length&&!hits.length&&!near.length?'這份快照主要是便當、粥、麵、丼飯、水餃和早餐':''].filter(Boolean).join('・');
   // 說了菜單上沒有的東西，要先講清楚，不能假裝沒聽到
-  const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORES.length} 家店裡沒有${m}，要不要改吃這些？`;
-  if(!top.length){const closed=when==null&&!STORES.some(s=>openAt(s[1],nowMin()));
-    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':`目前每餐上限 ${S.cap} 元、本週剩 ${S.weekly-S.spent} 元，換個說法再試一次。`}</small>`;chat.scrollTop=chat.scrollHeight;return}
-  d.innerHTML=`${lead}<small>${head}</small>`+top.map((o,i)=>`<button class="o" data-v="${i}"><span><b>${o.item}</b><br><small>${o.store}・${o.p}・${o.why}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${o.total} 元<br><small>${o.eta} 分</small></span></button>`).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
-  pick(d,i=>{say(esc(top[i].item),1);confirmOrder(top[i],{when})})}
+  const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORE_N} 家店裡沒有${m}，要不要改吃這些？`;
+  if(!top.length){const closed=when==null&&!DATA.some(r=>Core.openAt(r,now));
+    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':esc(res.relax)}</small>`;chat.scrollTop=chat.scrollHeight;return}
+  d.innerHTML=`${lead}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
+  pick(d,i=>{say(esc(top[i].items),1);confirmOrder(DATA[top[i].id],{when,notes:top[i].notes})})}
 
-// 4. 確認：數量、同店加點、備註、送達時間，再下單
+// 確認：數量、同店加點、備註、送達時間 → ④ 方案確認
 function slots(o){const out=[],start=Math.ceil((nowMin()+o.eta+10)/30)*30;
-  for(let m=start;m<nowMin()+24*60&&out.length<8;m+=30)if(openAt(o.store,m-o.eta))out.push(m);return out}
+  for(let m=start;m<nowMin()+24*60&&out.length<8;m+=30)if(Core.openAt(o,m-o.eta))out.push(m);return out}
 function confirmOrder(o,opt={}){
   const menu=DATA.filter(x=>x.store===o.store);
   const cart=(opt.items||[{item:o.item,qty:1}]).map(x=>({...menu.find(y=>y.item===x.item),qty:x.qty}));
-  const openNow=openAt(o.store,nowMin()),sl=slots(o);let when=opt.when??null;
+  const openNow=Core.openAt(o,nowMin()),sl=slots(o);let when=opt.when??null;
   if(when!=null&&!sl.includes(when))sl.unshift(when);
   if(!openNow&&when==null){if(!sl.length)return say(`${esc(o.store)} 現在沒開，接下來一天也排不到時段。`);when=sl[0]}
-  const chips=['不要香菜','少辣','不用餐具'],old=(opt.note||'').split('、').filter(Boolean);
+  const chips=['不要香菜','少辣','不用餐具'],old=(opt.note||'').split('、').filter(Boolean).concat(opt.notes||[]);
   const d=say(`${o.p}・${esc(o.store)}${openNow?'':'<small>現在沒開，只能預約</small>'}<div class="cart"></div><div class="add"></div>
 <div class="r">${chips.map(c=>`<button data-a="chip" data-v="${c}" aria-pressed="${old.includes(c)}">${c}</button>`).join('')}</div>
 <input class="note" placeholder="其他備註（選填）" value="${esc(old.filter(x=>!chips.includes(x)).join('、'))}">
+${(opt.notes||[]).length?`<small>備註「${esc(opt.notes.join('、'))}」是照你上次的意見自動加的，可以改。</small>`:''}
 <label><small>送達時間</small> <select>${openNow?`<option value="">盡快（約 ${o.eta} 分）</option>`:''}${sl.map(m=>`<option value="${m}"${m===when?' selected':''}>${hm(m)} 送到</option>`).join('')}</select></label>
 <div class="sum"></div><div class="r"><button class="f" data-a="ok">確認下單</button><button data-a="no">取消</button></div>`);
   const [cartEl,addEl,sumEl]=['.cart','.add','.sum'].map(s=>d.querySelector(s));
   const sub=()=>cart.reduce((a,x)=>a+x.price*x.qty,0);
   const render=()=>{
-    cartEl.innerHTML=cart.map((x,i)=>`<div class="line"><span>${esc(x.item)} ${x.price} 元</span><span><button data-a="dec" data-v="${i}" aria-label="減少一份">−</button> ${x.qty} <button data-a="inc" data-v="${i}" aria-label="增加一份">＋</button></span></div>`).join('');
+    cartEl.innerHTML=cart.map((x,i)=>`<div class="line"><span>${esc(x.item)} ${x.price} 元</span><span><button data-a="dec" data-v="${i}" aria-label="減少一份">−</button> ${x.qty} <button data-a="inc" data-v="${i}" aria-label="增加一份">＋</button></span></div>`).join('')+(o.gift?`<div class="line"><span>${esc(o.gift)} 0 元</span></div>`:'');
     const rest=menu.filter(y=>!cart.some(x=>x.item===y.item)).slice(0,6);
     addEl.innerHTML=rest.length?'<small>同一家加點：</small><div class="r">'+rest.map(y=>`<button data-a="add" data-v="${y.id}">＋${esc(y.item)} ${y.price}</button>`).join('')+'</div>':'';
     const s=sub(),total=s+o.fee,left=S.weekly-S.spent;
@@ -245,40 +238,72 @@ function confirmOrder(o,opt={}){
     else if(a==='no'){lock(d);say('取消',1);return say('好，沒有下單。')}
     else if(a==='ok'){const note=[...d.querySelectorAll('[data-a=chip][aria-pressed=true]')].map(x=>x.dataset.v).concat(d.querySelector('.note').value.trim()||[]).join('、');
       const sv=d.querySelector('select').value;lock(d);say('確認下單',1);
-      return track({...o,items:cart.map(({item,qty,price})=>({item,qty,price})),note,when:sv===''?null:+sv,total:sub()+o.fee})}
+      const names=cart.map(x=>x.item+(x.qty>1?'×'+x.qty:'')).concat(o.gift?[o.gift]:[]),total=sub()+o.fee;
+      const c=Core.consent(o.store,names,total);handoff('Consent',c);
+      // ═════ 04 代理人 ═════ 模擬平台報價；付錢前核對內容和金額
+      const r=Core.place(c,{item:c.item,total},++S.seq);save();
+      if(!r.ok)return say(esc(r.reason));
+      handoff('Order',r.order,'模擬平台');
+      return track({store:o.store,p:o.p,cat:o.cat,eta:o.eta,est:o.est,gift:o.gift,items:cart.map(({item,qty,price})=>({item,qty,price})),note,when:sv===''?null:+sv,total},r.order)}
     render()}}
-function record(o,status){S.orders.push({t:Date.now(),store:o.store,p:o.p,cat:o.cat,items:o.items.map(({item,qty})=>({item,qty})),note:o.note,total:o.total,status});S.orders=S.orders.slice(-50);save()}
-// 店家開始製作前可以取消（跟外送平台一樣），之後按鈕會鎖住
-async function track(o){busy=true;const steps=[o.when!=null?'已預約':'訂單已送出','店家已接單','製作中','外送員已取餐','配送中','已送達'];
-  const d=say(`<span></span><div class="bar"><i></i></div><small>${o.items.map(x=>esc(x.item)+'×'+x.qty).join('、')}・共 ${o.est?'約 ':''}${o.total} 元${o.note?'・備註：'+esc(o.note):''}</small><small>模擬訂單，不會真的付款${o.when!=null?'；預約單直接快轉':''}</small><div class="r"><button data-v="c">取消訂單</button></div>`),st=d.firstChild,bar=d.querySelector('i'),cb=d.querySelector('button');
-  let cancel,cancelled=false;const stop=new Promise(r=>cancel=r);
-  cb.onclick=()=>{if(cb.disabled)return;cancelled=true;cb.disabled=true;cancel()};
-  for(let i=0;i<6;i++){const left=Math.round(o.eta*(5-i)/5);
-    if(i===2){cb.disabled=true;cb.textContent='店家已開始製作，無法取消'}
-    st.textContent=`${steps[i]}（${i+1}/6）・`+(i===5?'已經到了':o.when!=null?`${hm(o.when)} 送到`:`預計還要 ${left} 分鐘`);
+function record(o,status,taskID){S.orders.push({t:Date.now(),taskID,store:o.store,p:o.p,cat:o.cat,items:o.items.map(({item,qty})=>({item,qty})),note:o.note,total:o.total,status});S.orders=S.orders.slice(-50);save()}
+// 到外送平台完成付款：有查過的店家網址就開那家店，沒有就開平台搜尋結果（兩個平台的搜尋網址已實際開過）
+function payLink(o){const name=o.store.replace(/\s*[(（].*?[)）]\s*/g,' ').trim();
+  const u=PAGES[o.store]||(o.p===UE?'https://www.ubereats.com/tw/search?q='+encodeURIComponent(name):o.p===FP?'https://www.foodpanda.com.tw/?expedition=delivery&vertical=restaurants&query='+encodeURIComponent(name):'');
+  return u?`<a class="btn" href="${u}" target="_blank" rel="noopener">到 ${o.p} 完成付款 ↗</a>`:''}
+// 訂單進度：照順序走；店家開始製作前可以取消。重新整理後會接著跑
+async function track(o,order){busy=true;S.active={o,order};save();
+  const pay=payLink(o);
+  const d=say(`<span></span><div class="bar"><i></i></div><small>${order.taskID}・${o.items.map(x=>esc(x.item)+'×'+x.qty).join('、')}${o.gift?'、'+esc(o.gift):''}・共 ${o.est?'約 ':''}${o.total} 元${o.note?'・備註：'+esc(o.note):''}</small><small>模擬訂單，不會真的付款${o.when!=null?'；預約單直接快轉':''}${pay?'。要真的點，按下面的按鈕到平台付款（目前開的是平台搜尋結果）':DEMO?'。展示用的示意店家沒有平台頁面':''}</small><div class="r"><button data-v="c">取消訂單</button>${pay}</div>`),st=d.firstChild,bar=d.querySelector('i'),cb=d.querySelector('button');
+  let stopNow,want=false;const stop=()=>new Promise(r=>stopNow=r);let stopP=stop();
+  cb.onclick=()=>{if(cb.disabled)return;want=true;cb.disabled=true;stopNow()};
+  for(;;){const i=Core.STATES.indexOf(order.state);
+    if(i>=2&&!cb.dataset.done){cb.disabled=true;cb.textContent='店家已開始製作，無法取消';cb.dataset.done=1}
+    const label=i===0&&o.when!=null?'已預約':i===0?'訂單已送出':order.state;
+    st.textContent=`${label}（${i+1}/6）・`+(i===5?'已經到了':o.when!=null?`${hm(o.when)} 送到`:`預計還要 ${Math.round(o.eta*(5-i)/5)} 分鐘`);
     bar.style.width=(i+1)/6*100+'%';chat.scrollTop=chat.scrollHeight;
-    await Promise.race([wait(1800),stop]);
-    if(cancelled){st.textContent='訂單已取消';bar.style.width='0';record(o,'cancelled');say('取消訂單',1);idle();
-      return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}}
-  cb.parentNode.remove();
-  S.spent+=o.total;S.n++;S.last={store:o.store,items:o.items.map(({item,qty})=>({item,qty})),note:o.note};record(o,'done');
-  await wait(1200);idle();feedback(o)}
+    await Promise.race([wait(1800),stopP]);
+    if(want){const r=Core.cancel(order);
+      if(!r.ok){want=false;stopP=stop();say(esc(r.reason));continue}
+      order=r.order;st.textContent='訂單已取消';bar.style.width='0';cb.parentNode.remove();
+      handoff('Order',order,'「已取消」全班規格沒有，我們先加，待技術長向各組提出');
+      record(o,'cancelled',order.taskID);S.active=null;save();say('取消訂單',1);idle();
+      return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}
+    if(order.state==='已送達')break;
+    order=Core.advance(order);S.active.order=order;save()}
+  cb.remove();handoff('Order',order);
+  S.spent+=o.total;S.n++;S.last={store:o.store,items:o.items.map(({item,qty})=>({item,qty})),note:o.note};record(o,'done',order.taskID);
+  S.active=null;S.pendingFb={taskID:order.taskID,store:o.store,items:o.items.map(x=>x.item).concat(o.gift?[o.gift]:[]),cat:o.cat,total:o.total,stage:'star'};save();
+  await wait(1200);idle();feedbackUI()}
 
-// 5. 滿意度，修正偏好
-function feedback(o){
-  const d=say(`吃完了嗎？這餐幾分？<div class="r">${[1,2,3,4,5].map(n=>`<button data-v="${n}">${n}</button>`).join('')}</div>`);
-  pick(d,v=>{const star=+v;say(star+' 分',1);
-    const e=say(`有哪裡要改進嗎？<div class="r">${['沒有','太貴','太慢','太辣'].map(x=>`<button data-v="${x}">${x}</button>`).join('')}</div>`);
-    pick(e,tag=>{say(tag,1);learn(o,star,tag)})})}
-function learn(o,star,tag){const got=[],k=star-3;
-  if(k){S.likes[o.cat]=(S.likes[o.cat]||0)+k;S.stores[o.store]=(S.stores[o.store]||0)+k;
-    got.push(k>0?`以後多推薦${o.cat}和${o.store}`:S.stores[o.store]<=-2?`不再推薦${o.store}`:`以後少推薦${o.cat}和${o.store}`)}
-  if(tag==='太貴'){S.cap=Math.max(80,Math.min(S.cap,o.total)-10);got.push(`每餐上限改成 ${S.cap} 元`)}
-  if(tag==='太慢'){S.maxEta=Math.max(15,Math.min(S.maxEta,o.eta)-3);got.push(`最久只等 ${S.maxEta} 分`)}
-  if(tag==='太辣'){S.noSpicy=true;got.push('以後不推薦辣的')}
-  save();say((got.length?'記住了：'+got.join('、')+'。':'好，偏好維持不變。')+(star>=4?'<small>下次說「跟上次一樣」就能直接再點這餐。</small>':''))}
+// 吃完：幾分 → 一句感想 → ⑥ 反饋
+function feedbackUI(){const f=S.pendingFb;if(!f)return;
+  if(f.stage!=='star')return askText('');
+  const d=say(`${esc(f.store)} 吃完了嗎？這餐幾分？<div class="r">${[1,2,3,4,5].map(n=>`<button data-v="${n}">${n}</button>`).join('')}</div>`);
+  pick(d,v=>{if(S.pendingFb!==f)return;const star=+v,k=star-3;say(star+' 分',1);let msg='';
+    if(k){S.likes[f.cat]=(S.likes[f.cat]||0)+k;S.stores[f.store]=(S.stores[f.store]||0)+k;
+      msg=k>0?`記住了：以後多推薦${f.cat}和${f.store}。`:S.stores[f.store]<=-2?`記住了：不再推薦${f.store}。`:`記住了：以後少推薦${f.cat}和${f.store}。`}
+    f.stage='text';save();askText(msg)})}
+let fbCard=null;
+function askText(msg){fbCard=say(`${esc(msg)}有什麼想說的嗎？<div class="r">${FB_CHIPS.map(x=>`<button type="button" data-v="${x}">${x}</button>`).join('')}</div><form><input placeholder="也可以直接打一句話，例如：冬瓜茶太甜"><button class="f">送出</button></form>`);
+  const d=fbCard;
+  d.querySelector('.r').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){say(esc(b.dataset.v),1);doFeedback(b.dataset.v)}};
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const t=d.querySelector('input').value.trim();if(!t)return;say(esc(t),1);doFeedback(t)}}
+// ═════ 05 智慧學習 ═════ 感想 → ⑦ 規則（只針對那家店的那樣東西）
+function doFeedback(t){const f=S.pendingFb;if(!f)return;S.pendingFb=null;if(fbCard)lock(fbCard);
+  const hint=f.total&&!/太|少|慢/.test(t)?'<small>下次說「跟上次一樣」就能直接再點這餐。</small>':'';
+  if(t==='沒有'){save();return say('好，偏好維持不變。'+hint)}
+  const fb=Core.feedback(f.taskID,t);handoff('Feedback',fb);
+  if(t==='太貴'){S.cap=Math.max(80,Math.min(S.cap,f.total)-10);save();return say(`記住了：每餐上限改成 ${S.cap} 元。`)}
+  const r=Core.learn(fb,f);
+  for(const x of r.rules){S.rules=S.rules.filter(y=>!(y.store===x.store&&y.object===x.object&&y.kind===x.kind));S.rules.push(x);
+    handoff('Rule',{store:x.store,object:x.object,rule:x.rule})}
+  save();renderPanel();say(esc(r.say)+(r.rules.length?'<small>輸入「規則」可以看或刪掉我學到的規則。</small>':'')+(r.rules.every(x=>x.kind==='good')?hint:''))}
 
-say('嗨，我是飯糰助理。跟我說想吃什麼，我去 Uber Eats 和 foodpanda 找給你選，也會看天氣幫你挑。<small>店家與價格是 2026/12/17 以中原大學為地址抓的真實快照，下單是模擬。可以說「12 點送到」預約；輸入「跟上次一樣」再點一次、「紀錄」看這週訂單、「記憶」看我記得什麼。</small>');
+say(DEMO?'展示模式：用全班範例的店家跑牛肉麵故事。現在是 15:00，你在宿舍，17:00 有事。<small>按右上角「叫我」開始；打開「後台」看五個部分怎麼交接。這裡的資料和平常分開存，輸入「重置」可以重來。</small>'
+  :'嗨，我是飯糰助理。11:30 和 18:30 我會主動問你要不要吃東西，也可以直接跟我說想吃什麼。<small>店家與價格是 2026/12/17 以中原大學為地址抓的真實快照，下單是模擬。可以說「12 點送到」預約；輸入「跟上次一樣」再點一次、「紀錄」看這週訂單、「記憶」看我記得什麼、「規則」看我學到的規則。按「叫我」讓我馬上問你，「後台」看五個部分怎麼交接。</small>');
+// 重新整理後接著跑：送到一半的訂單、還沒說感想的那一餐
+if(S.active)track(S.active.o,S.active.order);else if(S.pendingFb)feedbackUI();
 auto();setInterval(auto,60000);
 </script>
 </body>
