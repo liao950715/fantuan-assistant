@@ -156,9 +156,10 @@ body.hid .live .b{animation-play-state:paused}
 <aside id="panel" aria-label="後台"></aside>
 <div id="scrim"></div>
 <section id="dp" role="dialog" aria-modal="true" aria-labelledby="dpT" aria-hidden="true" inert><div class="grab"></div><div class="dph"><b id="dpT">展示模式</b><button type="button" data-a="close" aria-label="關閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="dpb" id="dpb"></div></section>
-<script src="oni.js"></script>
-<script src="core.js"></script>
-<script src="cloud.js"></script>
+<!-- 改了 js 檔就把 ?v= 後面的版本號一起改（index.html 和 test.html 都要），免得瀏覽器拿舊檔配新頁 -->
+<script src="oni.js?v=20261230"></script>
+<script src="core.js?v=20261230"></script>
+<script src="cloud.js?v=20261230"></script>
 <script>
 // 畫面這一層：只負責說話、按鈕和後台；判斷都在 core.js 的五個部分
 const DEMO=new URLSearchParams(location.search).has('demo');
