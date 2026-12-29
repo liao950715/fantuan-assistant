@@ -496,6 +496,13 @@ acheck('階段6 雲端','聊天紀錄、正在跑的訂單、鬧鐘狀態都不�
   eq(Object.keys(p),['cap']);
 });
 
+check('階段2 AI','AI 把「熱湯」只記成要熱的 → 從原句補回「湯」，第一名要是湯',()=>{
+  const D=Core.rows(Core.STORES),now=22*60+56,t='熱湯',c={hot:true,food:[]};
+  const qt=[Core.queryText(c),...Core.wants(t,D).hits].join(' ');
+  const r=Core.solve(Core.needFrom(c,{now,place:'宿舍'}),{data:D,now,weather:{kind:'cold'},text:qt,hits:Core.wants(qt,D).hits});
+  eq(r.proposals[0].items.includes('湯')||D.find(d=>d.item===r.proposals[0].items).cat==='湯',true,'第一名不是湯：'+r.proposals[0].items);
+});
+
 // ── 輸出 ──
 globalThis.TEST_RESULTS=results;
 globalThis.TEST_DONE=Promise.all(pending).then(()=>results);

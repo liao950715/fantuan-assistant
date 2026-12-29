@@ -456,7 +456,8 @@ async function aiPitch(d,t,top,w){
   if(r&&d.isConnected){const p=document.createElement('p');p.className='pitch';p.textContent=r;d.prepend(p);chat.scrollTop=chat.scrollHeight}}
 async function search(t,ai={}){busy=true;mood('think',1);const now=nowMin();let when=Core.parseWhen(t,now),late='';
   // AI 聽懂的條件（ai.c）→ 轉成需求規格和給評分用的關鍵字；沒有 AI 就照原本用整句話
-  const qt=ai.c?Core.queryText(ai.c):t;
+  // AI 漏掉的菜名或類別（例如「熱湯」只記成要熱的），用關鍵字比對從原句補回來；補的一定是使用者自己打的字
+  const qt=ai.c?[Core.queryText(ai.c),...Core.wants(t,DATA).hits].join(' '):t;
   if(when!=null&&when<now+15){late=`${hm(when)} 太趕了，改成盡快送`;when=null}
   const dl=S.wake&&S.wake.deadline>now?S.wake.deadline:null;
   const nd=ai.c?Core.needFrom(ai.c,{place:S.place,deadline:dl,now,prefs:S,when}):Core.need(t,{place:S.place,deadline:dl,now,prefs:S,when});
