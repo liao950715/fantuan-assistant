@@ -85,7 +85,7 @@ const openAt=(r,m)=>(r.hours||DEF_HOURS).some(([a,b])=>m%1440>=a&&m%1440<b);
 //   提前開口＝預估配送＋對話 5 分＋用餐 20 分。
 // 沒有課表：退回 11:30 午餐、18:30 晚餐。
 // 地點不用 GPS，手動選宿舍或系館；系館離店家比較遠，外送多算幾分；下雨再多算 10 分。
-const MEALS=[690,1110],BUFFER=5,EAT=20,TYPICAL_ETA=30,RAIN_ETA=10,FULL_GAP=120;
+const MEALS=[690,1110],BUFFER=5,EAT=20,TYPICAL_ETA=30,RAIN_ETA=10,FULL_GAP=120,CLASS_LEAD=30;
 const PLACES={'宿舍':0,'系館':8};
 const placeExtra=p=>PLACES[p]||0;
 const lead=eta=>({eta,buffer:BUFFER,eat:EAT,total:eta+BUFFER+EAT,
@@ -95,7 +95,7 @@ const nextFrom=(schedule,now)=>{const n=(schedule||[]).map(c=>c[0]).filter(s=>s>
 const inClass=(schedule,now)=>(schedule||[]).find(([a,b])=>now>=a&&now<b)||null;
 // 最便宜的一餐（含運費；飲料不算一餐，沒開的不算）
 const cheapest=(data,now)=>Math.min(...data.filter(r=>r.cat!=='飲料'&&openAt(r,now)).map(r=>r.price+r.fee));
-function alarm({now,meals=MEALS,nextEvent=null,schedule=null,place='',asked='',active=false,force=false,
+function alarm({now,meals=MEALS,nextEvent=null,schedule=null,classMeals=null,place='',asked='',active=false,force=false,
   budgetLeft=Infinity,minCost=80,lastMealAt=null,rain=false,eta=TYPICAL_ETA}){
   if(nextEvent==null&&schedule)nextEvent=nextFrom(schedule,now);
   const hasEv=nextEvent!=null&&nextEvent>now;
@@ -111,17 +111,32 @@ function alarm({now,meals=MEALS,nextEvent=null,schedule=null,place='',asked='',a
   const quiet=(why,advice='')=>({speak:false,why,advice,lead:L});
   if(force)return say('now'+now,'你按了「現在就叫我」',dl(now));
   if(active)return quiet('這一餐已經有訂單在送');
+  // 守門員②③：剛吃過、預算不夠 → 靜音，原因全部講
+  const guard=()=>{const why=[];
+    if(lastMealAt!=null&&now-lastMealAt<FULL_GAP)why.push(`${now-lastMealAt} 分鐘前才吃過，2 小時內不打擾`);
+    if(budgetLeft<minCost)why.push(`本週預算剩 ${budgetLeft} 元，最便宜一餐也要 ${minCost} 元，先不叫外送`);
+    return why.length?quiet(why.join('；'),budgetLeft<minCost?'skip':''):null};
+  // 有課表：午餐看早上最後一堂（例如第四節）、晚餐看傍晚最後一堂，下課前 30 分開口（下雨、在系館外送比較久就再早一點），下課剛好送到。
+  // 這個提醒在上課中也會出聲；這一餐就不再照 11:30／18:30 問。
+  const covered=new Set();
+  for(const c of classMeals||[]){
+    const from=c.end-Math.max(CLASS_LEAD,L.eta),key='c'+c.end;
+    // 已經下課：問過了就這餐不再問；還沒問過（例如那時沒開網頁）→ 交給下面一般的飯點提醒
+    if(now>=c.end){if(asked===key){covered.add(c.meal);if(now<c.end+90)return quiet('這一餐已經問過了')}continue}
+    covered.add(c.meal);
+    if(now<from)continue;
+    if(asked===key)return quiet('這一餐已經問過了');
+    const g=guard();if(g)return g;
+    return say(key,`${c.label}：${c.name} ${hm(c.end)} 下課，現在叫，下課剛好送到`,dl(c.end));
+  }
   const cls=schedule&&inClass(schedule,now);
   if(cls)return quiet(`正在上課（到 ${hm(cls[1])}），先不吵你`);
   for(const meal of meals){
+    if(covered.has(meal))continue;
     const from=Math.min(meal,hasEv?nextEvent-L.total:meal),key=String(meal);
     if(now<from||now>=meal+90)continue;
     if(asked===key)return quiet('這一餐已經問過了');
-    // 守門員②③：剛吃過、預算不夠 → 靜音，原因全部講
-    const why=[];
-    if(lastMealAt!=null&&now-lastMealAt<FULL_GAP)why.push(`${now-lastMealAt} 分鐘前才吃過，2 小時內不打擾`);
-    if(budgetLeft<minCost)why.push(`本週預算剩 ${budgetLeft} 元，最便宜一餐也要 ${minCost} 元，先不叫外送`);
-    if(why.length)return quiet(why.join('；'),budgetLeft<minCost?'skip':'');
+    const g=guard();if(g)return g;
     return say(key,`${meal<900?'午餐':'晚餐'}時間快到了`,dl(meal));
   }
   return quiet('現在不是吃飯時間');
@@ -455,9 +470,57 @@ function decay(r,nowMs){const days=Math.max(0,Math.floor((nowMs-(r.last_updated?
   return {weight,days,periods,archived,status:archived?`已歸檔（${days} 天沒再提）`:periods?`減弱中（${days} 天沒再提）`:'生效中'}}
 const activeRules=(rules,nowMs)=>rules.map(r=>({...r,...decay(r,nowMs)})).filter(r=>!r.archived);
 
+// ── 課表（上傳後 AI 讀出來，使用者確認過才存）──
+// 一筆：{day:1～7（星期一～日）, start, end（一天中的分鐘數）, name, room}
+const WEEK='一二三四五六日';
+// 整理 AI 讀出來的課表：時間轉分鐘、去掉缺欄位的、排序；不合理的地方寫在 warn，讓使用者確認
+function ttClean(rows){const out=[];
+  for(const r of Array.isArray(rows)?rows:[]){if(!r||typeof r!=='object')continue;
+    const day=Math.round(+r.day),s=typeof r.start==='number'?r.start:parseHM(r.start),e=typeof r.end==='number'?r.end:parseHM(r.end);
+    const name=String(r.name??'').trim().slice(0,20);
+    if(!(day>=1&&day<=7)||s==null||e==null||!name)continue;
+    out.push({day,start:s,end:e,name,room:String(r.room??'').trim().slice(0,20)})}
+  out.sort((a,b)=>a.day-b.day||a.start-b.start||a.end-b.end);
+  out.forEach((r,i)=>{const p=[];
+    if(r.end<=r.start)p.push('下課比上課早');
+    if(r.start<360||r.end>1380)p.push('時間太早或太晚');
+    if(r.end-r.start>240)p.push('一堂超過 4 小時');
+    const o=out.find((x,j)=>j!==i&&x.day===r.day&&x.start<r.end&&r.start<x.end);if(o)p.push(`跟「${o.name}」時間重疊`);
+    r.warn=p.join('、')});
+  return out}
+// 某一天（1～7）的上課時間，給鬧鐘用：[[上課, 下課], …]
+const ttDay=(rows,day)=>(rows||[]).filter(r=>r.day===day&&!r.warn).map(r=>[r.start,r.end]);
+// 某一天要在下課前提醒的兩餐：午餐＝11:40～13:00 下課的那堂（例如第四節），晚餐＝16:50～19:30 下課的那堂；沒有就照 11:30／18:30
+function ttMeals(rows,day){const today=(rows||[]).filter(r=>r.day===day&&!r.warn),out=[];
+  for(const [meal,label,a,b] of [[MEALS[0],'午餐',700,780],[MEALS[1],'晚餐',1010,1170]]){
+    const c=today.filter(r=>r.end>=a&&r.end<=b).sort((x,y)=>y.end-x.end)[0];
+    if(c)out.push({meal,label,end:c.end,name:c.name})}
+  return out}
+// 用一句話改課表，只改說到的那一格：「週三下午是體育」「週五 14:10 沒課」「週二 13:10-14:00 是體育」
+function ttEdit(rows,text){const t=String(text||'');
+  const dm=t.match(/(?:週|周|星期|禮拜)\s*([一二三四五六日天])/);
+  if(!dm)return {ask:'要改星期幾哪一堂？例如「週三下午是體育」或「週五 14:10 沒課」。'};
+  const day=dm[1]==='天'?7:WEEK.indexOf(dm[1])+1,dayName='週'+WEEK[day-1];
+  const tm=[...t.matchAll(/(\d{1,2})[:：](\d{2})/g)].map(m=>+m[1]*60+ +m[2]);
+  const nm=t.match(/(?:是|改成|改為|換成)\s*([^\s，,。！!？?]+)/),del=/沒課|沒有課|刪掉|刪除|不用上|停課/.test(t);
+  const range=/上午|早上/.test(t)?[0,720]:/中午/.test(t)?[660,840]:/下午/.test(t)?[720,1080]:/晚上/.test(t)?[1080,1440]:null;
+  const list=rows.map((r,i)=>({r,i})).filter(({r})=>r.day===day&&(tm.length?tm[0]>=r.start&&tm[0]<r.end:range?r.start>=range[0]&&r.start<range[1]:true));
+  const show=r=>`${dayName} ${hm(r.start)}–${hm(r.end)} ${r.name}`;
+  if(!del&&!nm)return {ask:'要改成什麼？例如「週三下午是體育」；沒有這堂課就說「沒課」。'};
+  if(list.length>1)return {ask:`${dayName}${range||tm.length?'這個時段':''}有 ${list.length} 堂：${list.map(x=>show(x.r)).join('；')}。說清楚是幾點那堂，例如「${dayName} ${hm(list[0].r.start)} 是…」。`};
+  if(!list.length){
+    if(!del&&tm.length>=2&&tm[1]>tm[0]){const add={day,start:tm[0],end:tm[1],name:nm[1].slice(0,20),room:''};
+      return {rows:ttClean([...rows,add]),changed:`新增 ${show(add)}`}}
+    return {ask:`${dayName}${range||tm.length?'這個時段':''}沒有課。要新增的話說時間，例如「${dayName} 13:10-14:00 是${nm?nm[1]:'體育'}」。`}}
+  const {r,i}=list[0];
+  if(del)return {rows:ttClean(rows.filter((_,j)=>j!==i)),changed:`刪掉 ${show(r)}`};
+  const next=rows.map((x,j)=>j===i?{...x,name:nm[1].slice(0,20)}:x);
+  return {rows:ttClean(next),changed:`${show(r)} → ${nm[1].slice(0,20)}`}}
+
 const Core={STORES,DEMO_STORES,EST_FEE,DEF_HOURS,MEALS,STATES,PLACES,SCENARIOS,rows,hm,parseHM,openAt,
   placeExtra,lead,nextFrom,inClass,cheapest,oily,minmax,weights,solveRelaxed,alarm,parseWhen,wants,need,consent,feedback,solve,place,advance,cancel,spent,learn,removeRule,mergeRules,decay,activeRules,preview,authOK,delayCheck,storeCancel,nextBest,tally,
-  AI_INTENTS,cnNums,checkAI,mergeNeed,needFrom,queryText,askFirst,safeReply};
+  AI_INTENTS,cnNums,checkAI,mergeNeed,needFrom,queryText,askFirst,safeReply,
+  WEEK,ttClean,ttDay,ttMeals,ttEdit,CLASS_LEAD};
 if(typeof module!=='undefined')module.exports=Core;
 globalThis.Core=Core;
 })();

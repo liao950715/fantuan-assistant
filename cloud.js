@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 // 上傳哪些欄位（其他一律不送）
-const KEEP=['cap','weekly','maxEta','avoid','noSpicy','oily','likes','stores','spent','n','week','last','seq','place','next','rules','orders'];
+const KEEP=['cap','weekly','maxEta','avoid','noSpicy','oily','likes','stores','spent','n','week','last','seq','place','next','tt','rules','orders'];
 const UID_KEY='fantuan-uid';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function uuid(){
@@ -47,7 +47,12 @@ function create({base='',fetch:f=globalThis.fetch&&globalThis.fetch.bind(globalT
       if(!j||!j.ok||!j.data||typeof j.data!=='object')throw new Error(j&&j.error||'AI 沒有回 JSON');
       setAi('on');return j.data}
     catch(e){lastError=e&&e.name==='AbortError'||/abort/i.test(e&&e.message)?`AI 超過 ${chatTimeout/1000} 秒沒回應`:e&&e.message||String(e);setAi('off');return null}}
-  return {id,push,pull,feedback,clear,chat,get status(){return status},get aiStatus(){return aiStatus},get lastError(){return lastError}}}
+  // 讀課表：上傳圖片（base64）或 .xlsx，回 {rows} 或 {error}；不會拋錯
+  async function timetable(payload){if(!base)return {error:'沒有連上雲端，沒辦法用 AI 讀課表；可以先手動填下一堂課'};
+    try{const j=await call('POST','/api/timetable',payload,60000);
+      if(!j||!j.ok||!Array.isArray(j.rows))throw new Error(j&&j.error||'AI 沒有回課表');return {rows:j.rows,model:j.model}}
+    catch(e){return {error:e&&e.name==='AbortError'||/abort/i.test(e&&e.message)?'AI 超過 60 秒沒回應，等一下再試':e&&e.message||String(e)}}}
+  return {id,push,pull,feedback,clear,chat,timetable,get status(){return status},get aiStatus(){return aiStatus},get lastError(){return lastError}}}
 
 const Cloud={create,pick,KEEP};
 if(typeof module!=='undefined')module.exports=Cloud;

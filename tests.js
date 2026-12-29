@@ -516,6 +516,48 @@ check('代理人','事先授權：在上限內、點過的店、運費確定 →
   eq(Core.authOK({...a,known:false},p,{...row,count:0}).ok,true,'不限店家');
 });
 
+// ── 課表（AI 讀出來 → 程式整理、使用者確認 → 鬧鐘照課表算）──
+const TT=[{day:1,start:'09:10',end:'11:00',name:'系統分析與設計',room:'管301'},{day:1,start:'14:10',end:'16:00',name:'統計學'},
+  {day:3,start:'10:10',end:'12:00',name:'資料庫管理'},{day:3,start:'15:10',end:'17:00',name:'程式設計'},{day:4,start:'09:10',end:'12:00',name:'會計學'}];
+check('智慧鬧鐘','課表：AI 讀出來的先整理；缺欄位的丟掉，重疊、太長、下課比上課早都標出來給使用者確認',()=>{
+  const r=Core.ttClean([...TT,{day:9,start:'08:00',end:'09:00',name:'星期錯'},{day:2,start:'08:00',end:'',name:'沒下課時間'},{day:2,name:'',start:'08:00',end:'09:00'},
+    {day:5,start:'14:00',end:'13:00',name:'倒過來'},{day:5,start:'08:00',end:'13:00',name:'太長'},{day:4,start:'11:00',end:'12:30',name:'撞課'}]);
+  eq(r.length,8,'丟掉 3 筆缺欄位的');
+  eq(r[0].start,550,'時間轉成分鐘');
+  ok(/下課比上課早/.test(r.find(x=>x.name==='倒過來').warn),'倒過來');
+  ok(/4 小時/.test(r.find(x=>x.name==='太長').warn),'太長');
+  ok(/重疊/.test(r.find(x=>x.name==='撞課').warn)&&/重疊/.test(r.find(x=>x.name==='會計學').warn),'撞課兩邊都標');
+  eq(Core.ttDay(r,4).length,0,'有問題的課鬧鐘先不算');
+});
+check('智慧鬧鐘','課表：用一句話改，只改說到的那一格；說不清楚就反問，不亂改',()=>{
+  const rows=Core.ttClean(TT);
+  const a=Core.ttEdit(rows,'週三下午是體育');
+  eq(a.rows.find(x=>x.day===3&&x.start===910).name,'體育');
+  eq(a.rows.filter((x,i)=>x.name!==rows[i].name).length,1,'只動一格');
+  ok(Core.ttEdit(rows,'週一是體育').ask,'週一有兩堂 → 反問');
+  ok(Core.ttEdit(rows,'週二下午是體育').ask,'那個時段沒課 → 反問，不自己加');
+  eq(Core.ttEdit(rows,'週二 13:10-14:00 是體育').rows.length,6,'有說時間才新增');
+  eq(Core.ttEdit(rows,'週一 14:10 沒課').rows.length,4,'刪掉那堂');
+  ok(Core.ttEdit(rows,'改成體育').ask,'沒說星期幾 → 反問');
+});
+check('智慧鬧鐘','課表：午餐在第四節（12:00）下課前 30 分提醒、晚餐在傍晚最後一堂下課前 30 分提醒，下課剛好送到',()=>{
+  const rows=Core.ttClean(TT),wed={schedule:Core.ttDay(rows,3),classMeals:Core.ttMeals(rows,3)};
+  const at=(now,x={})=>Core.alarm({now,...wed,...x});
+  eq(at(689).speak,false,'11:29 還在上課，不吵');
+  const r=at(690);eq(r.speak,true,'11:30 上課中也開口');ok(/12:00 下課/.test(r.why),r.why);
+  eq(at(990).speak,true,'16:30 程式設計 17:00 下課前開口');
+  eq(at(680,{rain:true}).speak,true,'下雨外送多 10 分，11:20 就開口');eq(at(679,{rain:true}).speak,false,'11:19 還不吵');
+  eq(at(730,{asked:'c720'}).speak,false,'問過了不再問');
+  eq(at(1110,{asked:'c1020'}).speak,false,'晚餐問過了，18:30 不再問');
+  eq(at(730).speak,true,'下課時沒問到（沒開網頁）→ 照一般飯點補問');
+  const mon={schedule:Core.ttDay(rows,1),classMeals:Core.ttMeals(rows,1)};
+  eq(Core.ttMeals(rows,1).length,0,'週一 11:00、16:00 下課，都不在飯點附近');
+  ok(/午餐時間快到了/.test(Core.alarm({now:690,...mon}).why),'沒有第四節 → 照 11:30');
+});
+check('智慧鬧鐘','課表會跟著雲端備份（只存確認過的課表，不存照片）',()=>{
+  ok(Cloud.KEEP.includes('tt'),'tt 在白名單');
+});
+
 // ── 輸出 ──
 globalThis.TEST_RESULTS=results;
 globalThis.TEST_DONE=Promise.all(pending).then(()=>results);

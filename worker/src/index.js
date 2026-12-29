@@ -6,14 +6,15 @@
 //   POST   /api/feedback  → 存一句吃完的感想
 //   DELETE /api/me        → 一鍵清除這個匿名 ID 的所有資料
 //   POST   /api/chat      → 需求對話問 AI（Workers AI），只回 {intent, constraints, missing_fields, reply}
+//   POST   /api/timetable → 讀課表（圖片或 .xlsx；PDF 在網頁先轉成圖片），只回 {rows:[{day,start,end,name,room}]}；檔案不存
 // 匿名 ID 放在 X-User-Id 標頭。錯誤一律回 {"error":"原因"}，網頁收到就降級成只存在裝置上。
 // 不記錄任何請求內容（不 console.log 使用者資料）。
 
 const ORIGINS = ['https://liao950715.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const MAX_BODY = 200_000;
+const MAX_BODY = 200_000, MAX_TT = 4_000_000; // 課表圖片轉成 base64 後最多約 3 MB
 // 設定只收這些欄位（跟網頁 cloud.js 的白名單一樣，扣掉另外存表的 rules、orders）
-const SETTINGS = ['cap', 'weekly', 'maxEta', 'avoid', 'noSpicy', 'oily', 'likes', 'stores', 'spent', 'n', 'week', 'last', 'seq', 'place', 'next'];
+const SETTINGS = ['cap', 'weekly', 'maxEta', 'avoid', 'noSpicy', 'oily', 'likes', 'stores', 'spent', 'n', 'week', 'last', 'seq', 'place', 'next', 'tt'];
 const str = (v, n = 100) => String(v ?? '').slice(0, n);
 const num = v => (Number.isFinite(+v) ? +v : 0);
 
@@ -61,11 +62,22 @@ export default {
         if (quota) return json({ error: quota }, 429);
         return json(await chat(env, b));
       }
+      if (pathname === '/api/timetable' && req.method === 'POST') {
+        const b = await body(req, MAX_TT);
+        if (!b || !['image', 'xlsx'].includes(b.kind) || typeof b.data !== 'string' || !b.data)
+          return json({ error: '檔案太大或格式不對' }, 413);
+        if (b.kind === 'image' && !/^image\/(jpeg|png|webp)$/.test(b.mime)) return json({ error: '只收 JPG、PNG、WebP 圖片' }, 400);
+        const quota = await ttQuota(env.DB, uid);
+        if (quota) return json({ error: quota }, 429);
+        return json(await timetable(env, b));
+      }
       if (pathname === '/api/me' && req.method === 'DELETE') {
         await env.DB.batch(['users', 'rules', 'orders', 'feedback', 'ai_usage'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(uid)));
+        await env.DB.prepare('DELETE FROM ai_usage WHERE user_id = ?').bind('tt:' + uid).run();
         return json({ ok: true, deleted: true });
       }
     } catch (e) {
+      if (e && e.tt) return json({ error: e.message }, 502);
       if (e && e.ai) return json({ error: 'AI 沒回應或格式不對，改用關鍵字' }, 502);
       return json({ error: '雲端資料庫出錯，先存在這台裝置' }, 500);
     }
@@ -73,9 +85,9 @@ export default {
   },
 };
 
-async function body(req) {
+async function body(req, max = MAX_BODY) {
   const t = await req.text();
-  if (t.length > MAX_BODY) return null;
+  if (t.length > max) return null;
   try { return JSON.parse(t); } catch { return null; }
 }
 
@@ -200,9 +212,55 @@ function toJSON(r) {
 // 每人每天、全部人每天的上限（保護免費額度）；回傳 null＝可以問
 async function useQuota(db, uid) {
   const day = new Date().toISOString().slice(0, 10);
-  const all = await db.prepare('SELECT COALESCE(SUM(n),0) AS n FROM ai_usage WHERE day = ?').bind(day).first();
+  const all = await db.prepare("SELECT COALESCE(SUM(n),0) AS n FROM ai_usage WHERE day = ? AND user_id NOT LIKE 'tt:%'").bind(day).first();
   if (all.n >= PER_DAY) return '今天的 AI 額度用完了，改用關鍵字';
   const me = await db.prepare(`INSERT INTO ai_usage (day, user_id, n) VALUES (?, ?, 1)
     ON CONFLICT(day, user_id) DO UPDATE SET n = n + 1 RETURNING n`).bind(day, uid).first();
   return me.n > PER_USER ? '你今天問 AI 的次數用完了，改用關鍵字' : null;
+}
+
+// ── 讀課表 ──
+// 2026-12-30 試過：Qwen 3.8 27B 讀照片、截圖、Excel 都是 9 門課全對；Mistral Small 3.1 全錯、Llama 4 Scout 只對 2 門。
+// 一次約 160～240 Neurons，所以另外限次數：每人每天 3 次、全部人每天 10 次（加上需求對話仍在每天 10,000 免費額度內）。
+// 讀完只回課表給網頁，使用者確認過才存；上傳的檔案不存。
+const TT_MODEL = '@cf/qwen/qwen3.8-27b', TT_PER_USER = 3, TT_PER_DAY = 10;
+const TT_PROMPT = `這是一份大學課表。把每一門課列出來，只回 JSON：{"rows":[{"day":1,"start":"08:10","end":"10:00","name":"課名","room":"教室"}]}
+- day：星期一＝1 … 星期日＝7
+- 同一門課連續好幾節，合併成一筆，start＝第一節開始，end＝最後一節結束
+- 時間照課表上寫的，不要自己編；課表上沒寫時間就不要列那門課
+- 看不清楚的課名照樣寫你看到的字；沒有教室就填空字串
+- 沒有課的格子不要列；不是課表就回 {"rows":[]}`;
+async function timetable(env, b) {
+  const bytes = Uint8Array.from(atob(b.data), c => c.charCodeAt(0));
+  let content;
+  if (b.kind === 'xlsx') {
+    let md;
+    try {
+      const r = await env.AI.toMarkdown({ name: 'timetable.xlsx', blob: new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
+      md = (Array.isArray(r) ? r[0] : r)?.data || '';
+    } catch { md = '' }
+    if (!md.trim()) throw Object.assign(new Error('這個 Excel 讀不出內容，換成截圖或拍照試試'), { tt: true });
+    content = TT_PROMPT + '\n\n以下是從 Excel 轉成的表格：\n' + md.slice(0, 12000);
+  } else {
+    content = [{ type: 'text', text: TT_PROMPT }, { type: 'image_url', image_url: { url: `data:${b.mime};base64,${b.data}` } }];
+  }
+  let r;
+  try {
+    r = await env.AI.run(env.TT_MODEL || TT_MODEL, {
+      messages: [{ role: 'user', content }], max_tokens: 2000, temperature: 0.1,
+      chat_template_kwargs: { enable_thinking: false },
+    });
+  } catch (e) { throw Object.assign(new Error('AI 沒回應，等一下再試，或改成手動填下一堂課'), { tt: true }) }
+  const data = toJSON(r);
+  if (!data || !Array.isArray(data.rows)) throw Object.assign(new Error('AI 回的格式不對，換一張清楚一點的再試'), { tt: true });
+  const rows = data.rows.slice(0, 60).map(x => ({ day: num(x && x.day), start: str(x && x.start, 8), end: str(x && x.end, 8), name: str(x && x.name, 30), room: str(x && x.room, 30) }));
+  return { ok: true, rows, model: env.TT_MODEL || TT_MODEL, usage: r && r.usage || null };
+}
+async function ttQuota(db, uid) {
+  const day = new Date().toISOString().slice(0, 10);
+  const all = await db.prepare("SELECT COALESCE(SUM(n),0) AS n FROM ai_usage WHERE day = ? AND user_id LIKE 'tt:%'").bind(day).first();
+  if (all.n >= TT_PER_DAY) return '今天大家讀課表的次數用完了，明天再試，或先手動填下一堂課';
+  const me = await db.prepare(`INSERT INTO ai_usage (day, user_id, n) VALUES (?, ?, 1)
+    ON CONFLICT(day, user_id) DO UPDATE SET n = n + 1 RETURNING n`).bind(day, 'tt:' + uid).first();
+  return me.n > TT_PER_USER ? `你今天讀課表 ${TT_PER_USER} 次的額度用完了，明天再試；讀出來的表格可以直接改` : null;
 }

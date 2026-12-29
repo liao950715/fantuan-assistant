@@ -65,6 +65,24 @@ select{padding:4px 8px;min-height:38px}
 .ctl label{display:flex;gap:6px;align-items:center}
 .ctl select,.ctl input{flex:none;width:auto;font-size:13px;min-height:30px;padding:1px 6px;border-color:var(--line);color:var(--ink)}
 #net{flex:none;font-size:12.5px;color:var(--warn);padding-top:6px}
+.ctl button{min-height:30px;font-size:13px;padding:1px 10px;border-color:var(--line)}
+/* 課表：讀出來給使用者確認的表格 */
+.ttw{width:100%;overflow-x:auto}
+.tt{width:100%;border-collapse:collapse;font-size:14px}
+.tt th,.tt td{border-bottom:1px solid var(--line);padding:4px 4px;text-align:left;vertical-align:top}
+.tt th{color:var(--moss);font-weight:500;font-size:13px}
+.tt input,.tt select{width:100%;min-height:32px;padding:2px 6px;font-size:14px}
+.tt .hm{width:4.4em;text-align:center;font-variant-numeric:tabular-nums}.tt select{width:4.8em}
+.tt tr.bad td{background:#F6E7DE}.tt tr.bad small{color:var(--warn)}
+.tt tr.hit td{background:var(--oat)}
+.tt .x{min-height:32px;padding:0 9px}
+@media (max-width:560px){/* 手機：每堂課兩行，第一行星期和時間，第二行課名和教室 */
+  .tt,.tt tbody{display:block}.tt tr:first-child{display:none}
+  .tt tr{display:grid;grid-template-columns:4.8em 4.4em 4.4em 1fr auto;gap:6px;padding:8px 4px;border-bottom:1px solid var(--line)}
+  .tt td{border:0;padding:0}.tt tr.bad{background:#F6E7DE}.tt tr.hit{background:var(--oat)}
+  .tt td:nth-child(4){grid-column:1/4;grid-row:2}.tt td:nth-child(5){grid-column:4/6;grid-row:2}.tt td:nth-child(6){grid-column:5;grid-row:1}}
+#ttHint{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:14px;color:var(--moss);text-align:center}
+#ttHint[hidden]{display:none}
 #net:not(.off){display:none}
 .bar{width:240px;max-width:100%;height:4px;background:var(--oat);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--moss);transition:width .5s}
@@ -147,19 +165,20 @@ body.hid .live .b{animation-play-state:paused}
 <body>
 <main>
 <header><button id="logo" type="button" aria-label="飯糰助理的飯糰，點一下換表情"></button><b>飯糰助理</b><span id="mode"></span></header>
-<div id="empty"><button id="big" type="button" aria-label="飯糰，點一下換表情"></button><p id="hello">今天想吃什麼？</p></div>
+<div id="empty"><button id="big" type="button" aria-label="飯糰，點一下換表情"></button><p id="hello">今天想吃什麼？</p><div id="ttHint" hidden><span>給我課表，下課前 30 分鐘就提醒你叫外送，下課剛好送到</span><div class="r"><button type="button" data-v="up">上傳課表</button><button type="button" data-v="skip">之後再說</button></div></div></div>
 <section id="chat" aria-live="polite"></section>
 <div id="net" role="status"></div>
 <div class="ctl" id="ctl"></div>
 <form id="f"><input id="q" autocomplete="off" aria-label="想吃什麼" placeholder="想吃什麼？例如：粥、150 元內、快一點"><button class="f" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5z"/></svg></button></form>
 </main>
+<input type="file" id="ttFile" accept="image/*,.pdf,application/pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
 <aside id="panel" aria-label="後台"></aside>
 <div id="scrim"></div>
 <section id="dp" role="dialog" aria-modal="true" aria-labelledby="dpT" aria-hidden="true" inert><div class="grab"></div><div class="dph"><b id="dpT">展示模式</b><button type="button" data-a="close" aria-label="關閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="dpb" id="dpb"></div></section>
 <!-- 改了 js 檔就把 ?v= 後面的版本號一起改（index.html 和 test.html 都要），免得瀏覽器拿舊檔配新頁 -->
-<script src="oni.js?v=20261230"></script>
-<script src="core.js?v=20261230"></script>
-<script src="cloud.js?v=20261230"></script>
+<script src="oni.js?v=20261230b"></script>
+<script src="core.js?v=20261230b"></script>
+<script src="cloud.js?v=20261230b"></script>
 <script>
 // 畫面這一層：只負責說話、按鈕和後台；判斷都在 core.js 的五個部分
 const DEMO=new URLSearchParams(location.search).has('demo');
@@ -223,8 +242,10 @@ function rollWeek(){const k=weekKey();if(S.week!==k){S.week=k;S.spent=0;save()}}
 rollWeek();
 // 展示情境可以指定剩下的預算；平常用這週的預算
 const budgetLeft=()=>DEMO&&SC.budgetLeft!=null?SC.budgetLeft:S.weekly-S.spent;
-// 下一件事：展示用情境的課表；平常用控制列填的時間（只算今天）
-const schedule=()=>DEMO?SC.schedule:S.next&&S.next.day===new Date().toDateString()?[[S.next.at,S.next.at+50]]:null;
+// 下一件事：展示用情境的課表；平常用控制列填的時間（只算今天），沒填就用上傳的課表
+const weekday=()=>(new Date().getDay()+6)%7+1;
+const hasTT=()=>!DEMO&&Array.isArray(S.tt)&&S.tt.length>0;
+const schedule=()=>DEMO?SC.schedule:S.next&&S.next.day===new Date().toDateString()?[[S.next.at,S.next.at+50]]:hasTT()?Core.ttDay(S.tt,weekday()):null;
 // 上一餐：展示用情境；平常用今天最後一張送達的訂單
 function lastMealAt(){if(DEMO)return SC.lastMealAt;const d=new Date().toDateString(),o=S.orders.filter(x=>x.status==='done'&&new Date(x.t).toDateString()===d).pop();
   if(!o)return null;const t=new Date(o.t);return t.getHours()*60+t.getMinutes()}
@@ -273,7 +294,7 @@ const wText=w=>(w.demo?`展示：${SC.name}，在${S.place}`:(w.t!=null?`中壢�
 // ═════ 01 智慧鬧鐘 ═════ 照課表算提前多久開口；四個守門條件決定該不該叫外送；按「叫我」馬上開口
 function alarmNow(force=false){const now=nowMin(),min=Core.cheapest(DATA,now);
   const today=DEMO?'demo':new Date().toDateString(),asked=S.asked.startsWith(today+'|')?S.asked.slice(today.length+1):'';
-  return Core.alarm({now,place:S.place,schedule:schedule(),asked,active:!!S.active,force,budgetLeft:budgetLeft(),
+  return Core.alarm({now,place:S.place,schedule:schedule(),classMeals:hasTT()?Core.ttMeals(S.tt,weekday()):null,asked,active:!!S.active,force,budgetLeft:budgetLeft(),
     minCost:isFinite(min)?min:80,lastMealAt:lastMealAt(),rain:!!(DEMO?SC.rain:W&&W.rain)})}
 function auto(force){
   rollWeek();if(busy){if(force)say('<small>我還在忙上一步，等一下再叫我。</small>');return}
@@ -291,9 +312,9 @@ const ctl=document.getElementById('ctl'),dp=document.getElementById('dp'),dpb=do
 const focusIn=el=>el.contains(document.activeElement);
 const placeOpts=()=>Object.keys(Core.PLACES).map(p=>`<option${p===S.place?' selected':''}>${p}</option>`).join('');
 let pendScene='story';try{pendScene=JSON.parse(localStorage.getItem('fantuan-demo')||'{}').scene||'story'}catch(e){}
-function renderCtl(){
+function renderCtl(){ttHintShow();
   if(DEMO)ctl.innerHTML='';
-  else if(!focusIn(ctl))ctl.innerHTML=`<label>地點 <select data-a="place">${placeOpts()}</select></label><label>下一件事 <input type="time" data-a="next" value="${S.next&&S.next.day===new Date().toDateString()?hm(S.next.at):''}"></label>`;
+  else if(!focusIn(ctl))ctl.innerHTML=`<label>地點 <select data-a="place">${placeOpts()}</select></label><label>下一件事 <input type="time" data-a="next" value="${S.next&&S.next.day===new Date().toDateString()?hm(S.next.at):''}"></label><button type="button" data-a="tt">${hasTT()?'課表':'給我課表'}</button>`;
   if(focusIn(dpb))dpb.querySelectorAll('[data-a=delay],[data-a=oos]').forEach(b=>b.disabled=!injectFault);else renderDP();
   showAlarm(alarmNow())}
 function renderDP(){
@@ -310,6 +331,7 @@ function renderDP(){
 <div class="grp"><button type="button" data-a="wake">叫我：讓小秘書馬上開口</button><button type="button" data-a="log">查看後台</button></div>${stat}`}
 function showAlarm(r){const el=document.getElementById('alarmSt');if(!el)return;
   el.textContent=`鬧鐘：${r.speak?'開口':'不開口'}・${r.why}・${r.lead.text}`}
+ctl.onclick=e=>{const b=e.target.closest('[data-a=tt]');if(b){say('課表',1);ttShow()}};
 ctl.onchange=e=>{const a=e.target.dataset.a,v=e.target.value;
   if(a==='place'){S.place=v;save();renderCtl()}
   if(a==='next'){S.next=v?{day:new Date().toDateString(),at:Core.parseHM(v)}:null;S.asked='';save();renderCtl();auto()}};
@@ -380,6 +402,8 @@ document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.tri
   if(busy){const L=chat.lastElementChild;if(!(L&&(L.matches('.wait')||L.querySelector('.wait'))))say('<small>等我一下，上一步還在跑；跑完再按一次送出。</small>').classList.add('wait');return}
   q.value='';say(esc(t),1);rollWeek();
   if(S.pendingFb&&isFeedback(t))return doFeedback(t);
+  if(/^(我的)?課表$|上傳課表|看課表|改課表/.test(t))return ttShow();
+  if((ttDraft||Array.isArray(S.tt)&&S.tt.length)&&/(週|周|星期|禮拜)\s*[一二三四五六日天]/.test(t)&&/是|改成|改為|換成|沒課|沒有課|刪掉|刪除|不用上|停課/.test(t))return ttSay(t);
   if(/記憶|偏好/.test(t)&&t.length<8)return memory();
   if(/規則/.test(t)&&t.length<8)return rules();
   if(/紀錄|記錄|訂單/.test(t)&&t.length<8)return history();
@@ -414,7 +438,7 @@ function clearCloud(){if(DEMO)return say('展示模式本來就不會上傳。')
 function enableCloud(){if(DEMO)return say('展示模式不上傳。');if(!API_BASE)return say('還沒設定雲端網址。');
   localStorage.removeItem('fantuan-cloud');makeCloud();synced=true;cloud.push(S).then(ok=>say(ok?'雲端備份開啟了，已經傳上去。':'雲端備份開啟了，但現在連不上，先存在這台裝置，連上後再同步。'))}
 function memory(){const f=o=>Object.entries(o).filter(e=>e[1]).map(([k,v])=>k+(v>0?' +':' ')+v).join('、')||'還沒有';
-  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}${S.oily==='less'?'<br>不喜歡太油（偶爾可以）':''}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}<br>事先授權：${S.auth&&S.auth.on?authText(S.auth)+'，自動填好結帳單':'沒有'}<br>學到的規則：${S.rules.length} 條<br>雲端：${esc(net.textContent)}<small>輸入「規則」看內容或刪掉；「清除雲端」一鍵刪掉雲端上的資料。雲端只用隨機的匿名 ID，不存姓名、電話、精確位置。</small>`)}
+  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}${S.oily==='less'?'<br>不喜歡太油（偶爾可以）':''}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}<br>事先授權：${S.auth&&S.auth.on?authText(S.auth)+'，自動填好結帳單':'沒有'}<br>課表：${hasTT()?`${S.tt.length} 堂（說「課表」看內容）`:'還沒給'}<br>學到的規則：${S.rules.length} 條<br>雲端：${esc(net.textContent)}<small>輸入「規則」看內容或刪掉；「清除雲端」一鍵刪掉雲端上的資料。雲端只用隨機的匿名 ID，不存姓名、電話、精確位置。</small>`)}
 function rules(){if(!S.rules.length)return say('還沒有學到規則。吃完一餐跟我說感想，例如「冬瓜茶太甜」。');
   const d=say('我學到的規則（只用在那家店的那樣東西；「全部」是每家都適用）：'+S.rules.map(r=>ruleLine(r,`<button data-v="${r.id}">刪除</button>`)).join(''));
   d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){b.disabled=true;delRule(b.dataset.v)}}}
@@ -650,11 +674,106 @@ function doFeedback(t){const f=S.pendingFb;if(!f)return;S.pendingFb=null;if(fbCa
     if(m.count>=2&&!m.hard)more.push(`${m.object}這是第 ${m.count} 次說了，信心度升到 1.0，扣分加倍`)}
   save();renderPanel();say(esc(r.say)+(more.length?`<small>${esc(more.join('；'))}</small>`:'')+(r.rules.length?'<small>輸入「規則」可以看或刪掉我學到的規則。</small>':'')+(r.rules.every(x=>x.kind==='good')?hint:''))}
 
+// ═════ 課表 ═════ 上傳（照片、截圖、PDF、Excel）→ AI 讀 → 使用者確認（點格子改，或說「週三下午是體育」）→ 存起來給鬧鐘用
+// 照片只拿來讀，讀完就丟：不存在雲端，也不存在這台裝置；存的只有確認過的課表。
+// PDF 先在瀏覽器用 pdf.js（Mozilla）把第一頁轉成圖片，只有上傳 PDF 時才載入。
+const PDFJS='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+const ttFile=document.getElementById('ttFile'),ttHint=document.getElementById('ttHint');
+// 展示模式不同步雲端，但讀課表還是要問雲端的 AI（只記次數，不存檔案和課表）
+const ttApi=DEMO&&!cloudOff()?Cloud.create({base:API_BASE,storage:localStorage}):null;
+let ttDraft=null,ttCard=null;
+const dayName=d=>'週'+Core.WEEK[d-1];
+function ttHintShow(){ttHint.hidden=DEMO||hasTT()||!!S.ttSkip}
+ttHint.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.v==='up')return ttAsk();
+  S.ttSkip=true;save();ttHintShow()};
+function ttAsk(){ttFile.value='';ttFile.click()}
+ttFile.onchange=()=>{const f=ttFile.files[0];if(!f)return;say(`上傳了課表：${esc(f.name)}`,1);ttRead(f)};
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+// 圖片縮到長邊 1600 px 的 JPG（拍照的檔案很大；也順便把 PNG、WebP 統一）
+function toJpeg(src,w,h){const k=Math.min(1,1600/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,0,0,c.width,c.height);
+  return c.toDataURL('image/jpeg',.85).split(',')[1]}
+const loadImg=url=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('這種圖片格式瀏覽器打不開，換成 JPG、PNG 或截圖再傳'));i.src=url});
+async function ttPayload(f){const n=f.name.toLowerCase();
+  if(/\.xlsx$/.test(n)||/spreadsheetml/.test(f.type)){if(f.size>2e6)throw new Error('Excel 檔超過 2 MB，太大了');
+    return {kind:'xlsx',data:b64(await f.arrayBuffer())}}
+  if(/\.pdf$/.test(n)||f.type==='application/pdf'){let lib;
+    try{lib=await import(PDFJS+'pdf.min.mjs');lib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.mjs'}catch(e){throw new Error('PDF 工具載入失敗（要連得上網路），可以先截圖再傳')}
+    const doc=await lib.getDocument({data:await f.arrayBuffer()}).promise,page=await doc.getPage(1),v=page.getViewport({scale:1});
+    const vp=page.getViewport({scale:Math.min(3,1600/Math.max(v.width,v.height))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;
+    return {kind:'image',mime:'image/jpeg',data:toJpeg(c,c.width,c.height),pages:doc.numPages}}
+  if(/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/.test(n)){const url=URL.createObjectURL(f);
+    try{const i=await loadImg(url);return {kind:'image',mime:'image/jpeg',data:toJpeg(i,i.naturalWidth,i.naturalHeight)}}finally{URL.revokeObjectURL(url)}}
+  throw new Error('只收照片、截圖（JPG、PNG）、PDF 或 Excel（.xlsx）')}
+async function ttRead(f){if(busy)return say('<small>等我一下，上一步還在跑。</small>');
+  busy=true;mood('think',1);const w=say('<small>正在讀課表，大約 15 秒…</small>');w.classList.add('wait');
+  let p;try{p=await ttPayload(f)}catch(e){idle();mood('helpless');return say(esc(e.message)+'。')}
+  step(`課表：把${p.kind==='xlsx'?' Excel':'圖片'}交給 AI 讀（檔案不存）`);
+  const api=DEMO?ttApi:cloud,r=api?await api.timetable({kind:p.kind,mime:p.mime,data:p.data}):{error:'雲端關著，沒辦法用 AI 讀課表'};
+  idle();
+  if(r.error){mood('helpless');return say(`${esc(r.error)}。<small>也可以不用課表：在下面「下一件事」填今天下一堂課幾點。</small>`)}
+  const rows=Core.ttClean(r.rows);step(`課表：AI 讀出 ${rows.length} 堂（${r.model||''}）`,r.rows);
+  if(!rows.length){mood('confused');return say('這個檔案我看不出課表。換一張清楚一點、整張課表都在畫面裡的再試試。')}
+  mood('smile');ttTable(rows,-1,p.pages>1?`PDF 有 ${p.pages} 頁，我只讀了第一頁。`:'')}
+// 確認表格：每一格都能直接改；有問題的列標橘色
+// inPlace：在同一張表格上改（點格子、刪、加）；不然就重出一張（上傳、用說的改）
+function ttTable(rows,hit=-1,note='',inPlace=false){ttDraft=rows;
+  const bad=rows.filter(r=>r.warn).length,opt=d=>Core.WEEK.split('').map((w,i)=>`<option value="${i+1}"${i+1===d?' selected':''}>週${w}</option>`).join('');
+  const html=`${hit>=0||/^剛改/.test(note)?'改好了，再看一次：':inPlace?`共 ${rows.length} 堂，對一下：`:`我讀到 ${rows.length} 堂課，對一下：`}<small>${note}點格子可以直接改；也可以直接說「週三下午是體育」「週五 14:10 沒課」。${bad?`有 ${bad} 列怪怪的（標成橘色），改好或刪掉再存。`:''}</small>
+<div class="ttw"><table class="tt"><tr><th>星期</th><th>上課</th><th>下課</th><th>課名</th><th>教室</th><th></th></tr>${rows.map((r,i)=>`<tr data-i="${i}" class="${r.warn?'bad':''}${i===hit?' hit':''}">
+<td><select data-k="day" aria-label="星期">${opt(r.day)}</select></td><td><input class="hm" data-k="start" value="${hm(r.start)}" inputmode="numeric" maxlength="5" placeholder="08:10" aria-label="上課"></td><td><input class="hm" data-k="end" value="${hm(r.end)}" inputmode="numeric" maxlength="5" placeholder="10:00" aria-label="下課"></td>
+<td><input data-k="name" value="${esc(r.name)}" aria-label="課名">${r.warn?`<small>${esc(r.warn)}</small>`:''}</td><td><input data-k="room" value="${esc(r.room||'')}" aria-label="教室"></td><td><button type="button" class="x" data-v="del" aria-label="刪掉這堂">✕</button></td></tr>`).join('')}</table></div>
+<div class="r"><button type="button" class="f" data-v="ok">對，存起來</button><button type="button" data-v="add">加一堂</button><button type="button" data-v="re">重新上傳</button><button type="button" data-v="no">先不要</button></div>`;
+  if(inPlace&&ttCard){ttCard.innerHTML=html;return}
+  if(ttCard)lock(ttCard);ttCard=say(html);
+  const card=ttCard;
+  card.onchange=e=>{const k=e.target.dataset.k,tr=e.target.closest('tr');if(!k||!tr||card!==ttCard)return;
+    const i=+tr.dataset.i,v=e.target.value,next=ttDraft.map(x=>({...x}));
+    next[i][k]=k==='day'?+v:k==='start'||k==='end'?Core.parseHM(String(v).replace(/^(\d{1,2})(\d{2})$/,'$1:$2').replace('：',':')):v;
+    if((k==='start'||k==='end')&&next[i][k]==null){e.target.setCustomValidity('時間寫成 08:10 這樣');e.target.reportValidity();return}
+    if(next[i].start==null||next[i].end==null||!String(next[i].name).trim())return;
+    const keep=next[i];ttTable(Core.ttClean(next),-1,'',true);ttMark(keep)};
+  card.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled||card!==ttCard)return;const v=b.dataset.v;
+    if(v==='del'){const i=+b.closest('tr').dataset.i;return ttTable(Core.ttClean(ttDraft.filter((_,j)=>j!==i)),-1,'',true)}
+    if(v==='add'){const last=ttDraft[ttDraft.length-1],n={day:last?last.day:1,start:780,end:830,name:'新的課',room:''};ttTable(Core.ttClean([...ttDraft,n]),-1,'',true);return ttMark(n)}
+    lock(card);
+    if(v==='re')return ttAsk();
+    if(v==='no'){ttDraft=null;return say('好，先不存。之後說「課表」可以再上傳。')}
+    if(v==='ok')ttSave()}}
+// 剛改的那一列標起來
+function ttMark(r){const i=ttDraft.findIndex(x=>x.day===r.day&&x.start===r.start&&x.end===r.end&&x.name===String(r.name).trim().slice(0,20));
+  if(i>=0)ttCard.querySelector(`tr[data-i="${i}"]`)?.classList.add('hit')}
+function ttSave(){const rows=ttDraft;ttDraft=null;S.tt=rows;S.asked='';save();renderCtl();ttHintShow();
+  const bad=rows.filter(r=>r.warn).length;step(`課表：存了 ${rows.length} 堂`);
+  say(`存好了，共 ${rows.length} 堂。${ttToday()}${bad?`<small>有 ${bad} 堂還標成橘色，鬧鐘先不算那幾堂；說「課表」可以再改。</small>`:''}${DEMO?'<small>展示模式的鬧鐘照情境的時間走；一般模式才會用這份課表。</small>':''}`);
+  if(!DEMO)auto()}
+// 今天兩餐什麼時候提醒（給使用者看的一句話）
+function ttToday(){const d=weekday(),m=Core.ttMeals(S.tt,d),f=meal=>m.find(x=>x.meal===meal);
+  const one=(meal,label,def)=>{const c=f(meal);return c?`${label} ${hm(c.end-Core.CLASS_LEAD)} 提醒（${esc(c.name)} ${hm(c.end)} 下課）`:`${label}照平常 ${def} 提醒`};
+  return `<small>今天${dayName(d)}：${one(Core.MEALS[0],'午餐','11:30')}；${one(Core.MEALS[1],'晚餐','18:30')}。之後每天自動照課表算；某天想自己填，就在下面「下一件事」填。</small>`}
+// 看課表：有就列出來，沒有就請使用者上傳
+function ttShow(){
+  if(!Array.isArray(S.tt)||!S.tt.length){const d=say(`給我課表，我就知道你每天幾點下課：午餐在第四節下課前 30 分鐘提醒、晚餐在傍晚最後一堂下課前 30 分鐘提醒，外送剛好下課送到。<small>可以傳照片、截圖、PDF 或 Excel（.xlsx）。照片只拿來讀，讀完就丟，不會存。</small><div class="r"><button type="button" class="f" data-v="up">上傳課表</button><button type="button" data-v="no">之後再說</button></div>`);
+    return pick(d,v=>v==='up'?ttAsk():(S.ttSkip=true,save(),ttHintShow(),say('好，需要時說「課表」就好。')))}
+  const by=[1,2,3,4,5,6,7].map(d=>[d,S.tt.filter(r=>r.day===d)]).filter(x=>x[1].length);
+  const d=say(`你的課表：${by.map(([d,rs])=>`<br><b>${dayName(d)}</b> ${rs.map(r=>`${hm(r.start)}–${hm(r.end)} ${esc(r.name)}${r.warn?'（有問題）':''}`).join('、')}`).join('')}${ttToday()}<div class="r"><button type="button" data-v="edit">修改</button><button type="button" data-v="up">重新上傳</button><button type="button" data-v="clr">清除課表</button></div>`);
+  pick(d,v=>{if(v==='edit')return ttTable(S.tt.map(x=>({...x})),-1);if(v==='up')return ttAsk();
+    S.tt=null;S.asked='';save();renderCtl();ttHintShow();say('課表清掉了。鬧鐘回到 11:30 午餐、18:30 晚餐，或照你填的「下一件事」。')})}
+// 用一句話改課表（只改說到的那一格）；正在確認的表格優先，沒有就改已經存的
+function ttSay(t){const base=ttDraft||S.tt,r=Core.ttEdit(base,t);
+  if(r.ask){mood('confused');return say(esc(r.ask))}
+  step(`課表：${r.changed}`);
+  if(ttDraft){const old=new Set(base.map(x=>JSON.stringify([x.day,x.start,x.end,x.name])));
+    const hit=r.rows.findIndex(x=>!old.has(JSON.stringify([x.day,x.start,x.end,x.name])));return ttTable(r.rows,hit,`剛改：${esc(r.changed)}。`)}
+  S.tt=r.rows;S.asked='';save();renderCtl();mood('smile');say(`改好了：${esc(r.changed)}。${ttToday()}`)}
+
 // 開場：只有中間的大飯糰和一句問候；展示模式的情境說明在展示面板裡
 // 重新整理後接著跑：送到一半的訂單、還沒說感想的那一餐
 if(S.active)track(S.active.o,S.active.order);else if(S.pendingFb)feedbackUI();
 // 開啟時跟雲端對一下：雲端比較新（例如換了裝置）就用雲端的
-sync();
+sync();ttHintShow();
 renderCtl();weather().then(()=>{renderCtl();auto()});setInterval(()=>{renderCtl();auto()},60000);
 </script>
 </body>
