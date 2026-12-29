@@ -161,6 +161,76 @@ function need(t,{place='',deadline=null,now,prefs={},when=null}){
   return {hot:/熱/.test(t)&&!/(天|好|太|很)熱|不要熱/.test(t),staples:['飯','麵'].filter(s=>t.includes(s)),
     maxTotal:cap||prefs.cap||200,noEat,deliverTo:place,deadline:hm(d)};
 }
+// ── 接 AI 的介面合約 ──
+// AI 必須回：{intent, constraints, missing_fields, reply}。程式逐欄檢查，不合格就整份不用（改用關鍵字）。
+// 防編造：使用者沒說的預算、不吃的東西、菜名一律丟掉；挑選、算錢、算時間 AI 都不碰。
+const AI_INTENTS=['order','modify','chitchat','recommend'];
+const AI_FIELDS=['hot','staples','maxTotal','noEat','food','rush','cheap','light'];
+const AI_MISSING=['food','maxTotal','time'];
+const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+// 中文數字：「一百二」＝120、「一百零五」＝105、「八十五」＝85、「兩百」＝200（10 以下的不算，避免「一點」）
+const CN_D={零:0,一:1,二:2,兩:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9},CN_U={十:10,百:100,千:1000};
+function cnNum(w){let total=0,cur=0,unit=1,zero=false;
+  for(const ch of w){if(ch==='零'){zero=true;continue}
+    if(ch in CN_D)cur=CN_D[ch];else{const u=CN_U[ch];total+=(cur||(u===10?1:0))*u;unit=u;cur=0;zero=false}}
+  return total+(cur&&unit>=100&&!zero?cur*unit/10:cur)}
+const cnNums=t=>(t.match(/[零一二兩三四五六七八九十百千]+/g)||[]).map(cnNum).filter(n=>n>=10);
+function checkAI(o,{text='',data=[]}={}){
+  const no=err=>({ok:false,err});
+  if(!isObj(o))return no('不是 JSON 物件');
+  if(!AI_INTENTS.includes(o.intent))return no('intent 不對：'+o.intent);
+  if(!isObj(o.constraints))return no('constraints 不是物件');
+  if(!Array.isArray(o.missing_fields))return no('missing_fields 不是陣列');
+  if(typeof o.reply!=='string'||o.reply.length>120)return no('reply 不是字串或太長');
+  const c=o.constraints,out={},dropped=[];
+  const drop=(k,v)=>{if(v!=null&&!(Array.isArray(v)&&!v.length))dropped.push(`${k}=${JSON.stringify(v)}`)};
+  for(const k of Object.keys(c))if(!AI_FIELDS.includes(k))drop(k,c[k]);
+  for(const k of ['hot','rush','cheap','light']){out[k]=typeof c[k]==='boolean'?c[k]:null;if(out[k]===null)drop(k,c[k])}
+  // 冷熱：這句話裡要有冷熱相關的字，不能從菜名自己推測（例如「牛肉麵」不等於要熱的）
+  if(out.hot!==null&&!/熱|暖|燙|湯|冷|涼|冰/.test(text)){drop('hot',out.hot);out.hot=null}
+  const list=(k,keep)=>{const v=Array.isArray(c[k])?c[k]:[];if(!Array.isArray(c[k]))drop(k,c[k]);
+    const good=[...new Set(v.filter(x=>typeof x==='string'&&keep(x)))].slice(0,5);v.filter(x=>!good.includes(x)).forEach(x=>drop(k,x));
+    out[k]=good.length?good:null};
+  list('staples',x=>['飯','麵'].includes(x)&&text.includes(x));
+  // 不吃的東西、想吃的菜名：一定要是使用者這句話裡真的有說的
+  list('noEat',x=>x.length<=6&&text.includes(x));
+  list('food',x=>x.length<=12&&text.includes(x));
+  // 預算：要在 30～2000 元，而且這句話裡真的有這個數字（或中文數字）
+  const m=c.maxTotal,nums=[...(text.match(/\d+/g)||[]).map(Number),...cnNums(text)];
+  out.maxTotal=Number.isInteger(m)&&m>=30&&m<=2000&&nums.includes(m)?m:null;
+  if(out.maxTotal===null)drop('maxTotal',m);
+  return {ok:true,dropped,value:{intent:o.intent,constraints:out,missing_fields:o.missing_fields.filter(x=>AI_MISSING.includes(x)),reply:o.reply.trim()}}}
+// 改口：modify＝在上一輪的條件上改（說了的才換，不吃的東西累加）；order＝重新開始
+function mergeNeed(prev,v){const c=v.constraints,out={};
+  if(v.intent==='modify'&&prev){Object.assign(out,prev);
+    for(const k of AI_FIELDS)if(c[k]!=null)out[k]=k==='noEat'?[...new Set([...(prev.noEat||[]),...c.noEat])]:c[k]}
+  else for(const k of AI_FIELDS)out[k]=c[k]??null;
+  return out}
+// 條件 → 全班規格的需求規格（Need），規則跟 need() 一樣
+function needFrom(c,{place='',deadline=null,now,prefs={},when=null}){
+  const noEat=[...new Set([...(prefs.avoid||[]),...(c.noEat||[])])];
+  const d=when!=null?when:deadline!=null&&deadline>now?deadline:now+(prefs.maxEta||35);
+  return {hot:!!c.hot,staples:['飯','麵'].filter(s=>(c.staples||[]).includes(s)),maxTotal:c.maxTotal||prefs.cap||200,noEat,deliverTo:place,deadline:hm(d)}}
+// 條件 → 給評分和找菜名用的關鍵字（評分本身不變）
+const queryText=c=>[...(c.food||[]),...(c.staples||[]),c.hot?'熱的':'',c.rush?'快':'',c.cheap?'便宜':'',c.light?'清淡':''].filter(Boolean).join(' ');
+// 要不要先追問：只在「完全不知道想吃什麼」時問一次
+const askFirst=(c,v,asked)=>!asked&&v.intent==='order'&&v.missing_fields.includes('food')&&!(c.food||[]).length&&!(c.staples||[]).length&&!c.hot&&!c.light;
+// AI 說的話：只能提到允許的店和餐點，數字只能是這些選項的價格、分鐘或使用者自己說的數字
+function safeReply(r,{text='',allowed=[],data=[]}={}){
+  if(typeof r!=='string'||!r.trim()||r.length>120||/[<>]/.test(r))return '';
+  const okNums=new Set([...(text.match(/\d+/g)||[]),...allowed.flatMap(a=>[a.total,a.etaMinutes]).map(String),'1','2','3']);
+  if((r.match(/\d+/g)||[]).some(n=>!okNums.has(n)))return '';
+  const stores=allowed.map(a=>a.store),items=allowed.map(a=>String(a.items)).join('｜');
+  for(const d of data){const sn=shortStore(d.store);
+    if((r.includes(d.store)||sn.length>=3&&r.includes(sn))&&!stores.includes(d.store)&&!stores.some(x=>shortStore(x)===sn))return '';
+    if(d.item.length>=3&&r.includes(d.item)&&!items.includes(d.item)&&!text.includes(d.item))return ''}
+  // 不能改順序：先提到的店或餐點一定要是第一名的（同一個位置有長短兩種寫法時，認比較長的）
+  if(allowed.length){let first=null;
+    allowed.forEach((a,i)=>[shortStore(a.store),...String(a.items).split(/[、＋]/)].filter(x=>x.length>=2).forEach(nm=>{const at=r.indexOf(nm);
+      if(at>=0&&(!first||at<first.at||at===first.at&&nm.length>first.len))first={at,len:nm.length,i}}));
+    if(first&&first.i!==0)return ''}
+  return r.trim()}
+const shortStore=s=>String(s).split(/[\s(（]/)[0];
 // 使用者按了確認 → 方案確認（Consent）
 const consent=(store,items,total)=>({item:`${store}｜${items.join('＋')}`,maxTotal:total});
 // 吃完的感想 → 反饋（Feedback）
@@ -375,7 +445,8 @@ function decay(r,nowMs){const days=Math.max(0,Math.floor((nowMs-(r.last_updated?
 const activeRules=(rules,nowMs)=>rules.map(r=>({...r,...decay(r,nowMs)})).filter(r=>!r.archived);
 
 const Core={STORES,DEMO_STORES,EST_FEE,DEF_HOURS,MEALS,STATES,PLACES,SCENARIOS,rows,hm,parseHM,openAt,
-  placeExtra,lead,nextFrom,inClass,cheapest,oily,minmax,weights,solveRelaxed,alarm,parseWhen,wants,need,consent,feedback,solve,place,advance,cancel,spent,learn,removeRule,mergeRules,decay,activeRules,preview,delayCheck,storeCancel,nextBest,tally};
+  placeExtra,lead,nextFrom,inClass,cheapest,oily,minmax,weights,solveRelaxed,alarm,parseWhen,wants,need,consent,feedback,solve,place,advance,cancel,spent,learn,removeRule,mergeRules,decay,activeRules,preview,delayCheck,storeCancel,nextBest,tally,
+  AI_INTENTS,cnNums,checkAI,mergeNeed,needFrom,queryText,askFirst,safeReply};
 if(typeof module!=='undefined')module.exports=Core;
 globalThis.Core=Core;
 })();

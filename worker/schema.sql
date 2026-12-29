@@ -50,3 +50,11 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS feedback_user ON feedback (user_id);
+
+-- AI 用量（保護免費額度）：每天每個匿名 ID 問了幾次
+CREATE TABLE IF NOT EXISTS ai_usage (
+  day     TEXT NOT NULL,      -- YYYY-MM-DD（UTC）
+  user_id TEXT NOT NULL,
+  n       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, user_id)
+);

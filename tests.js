@@ -356,6 +356,79 @@ check('階段4 代理人','工作紀錄的「過濾」步驟：排除原因分�
   eq(Object.values(t).reduce((a,b)=>a+b,0),r.out.length); ok(Object.keys(t).length>=2,JSON.stringify(t));
 });
 
+// ═════ 1/1 階段 2：需求對話接 AI（嚴格 JSON、改口合併、防編造、離線降級）═════
+// AI 只負責「聽懂」和「講話」；它回的 JSON 一律先過程式檢查，挑選、算錢、算時間都還是程式做
+const STORY_TEXT='嗯，我其實想吃一點熱的，飯跟麵都可。150 元內';
+const AI=(o={})=>({intent:'order',constraints:{hot:null,staples:null,maxTotal:null,noEat:null,food:null,rush:null,cheap:null,light:null,...(o.constraints||{})},missing_fields:[],reply:'',...o,constraints:{hot:null,staples:null,maxTotal:null,noEat:null,food:null,rush:null,cheap:null,light:null,...(o.constraints||{})}});
+check('階段2 對話','AI 回的格式不對（不是物件、缺欄位、意圖亂填、回覆太長）→ 一律不採用，改用關鍵字',()=>{
+  const ctx={text:STORY_TEXT,data:DEMO()};
+  for(const bad of [null,'字串',[],{intent:'order'},{...AI(),intent:'買股票'},{...AI(),reply:'好'.repeat(200)},{...AI(),missing_fields:'food'},{...AI(),constraints:[]}])
+    ok(!Core.checkAI(bad,ctx).ok,'不該通過：'+JSON.stringify(bad));
+  const r=Core.checkAI(AI({constraints:{hot:true,staples:['飯','麵'],maxTotal:150}}),ctx);
+  ok(r.ok,r.err); eq(r.value.constraints.hot,true); eq(r.value.constraints.staples,['飯','麵']); eq(r.value.constraints.maxTotal,150);
+});
+check('階段2 對話','防編造：使用者沒說的預算、不吃的東西、菜名 → 丟掉；多的欄位也丟掉',()=>{
+  const r=Core.checkAI(AI({constraints:{maxTotal:300,noEat:['香菜','洋蔥'],food:['龍蝦','牛肉麵'],staples:['飯','麵','披薩'],hot:true,secret:1}}),{text:'想吃牛肉麵，不要洋蔥',data:DEMO()});
+  ok(r.ok,r.err); const c=r.value.constraints;
+  eq(c.maxTotal,null,'沒說預算不能自己填'); eq(c.noEat,['洋蔥']); eq(c.food,['牛肉麵']); eq(c.staples,['麵'],'沒說飯就不能加飯');
+  eq(c.hot,null,'沒說要熱的，不能自己推測');
+  eq(Core.checkAI(AI({constraints:{hot:true}}),{text:'想喝熱湯'}).value.constraints.hot,true);
+  ok(!('secret' in c)); ok(r.dropped.length>=4,'要記下丟掉了什麼：'+JSON.stringify(r.dropped));
+  eq(Core.checkAI(AI({constraints:{maxTotal:150}}),{text:'一百五以內',data:DEMO()}).value.constraints.maxTotal,150,'中文數字可以');
+  eq(Core.checkAI(AI({constraints:{maxTotal:122}}),{text:'一百二以內',data:DEMO()}).value.constraints.maxTotal,null,'一百二是 120，AI 說 122 不能用');
+  eq(Core.cnNums('一百二以內、兩百塊、八十五元、一百零五、三百'),[120,200,85,105,300]);
+  eq(Core.checkAI(AI({constraints:{maxTotal:99999}}),{text:'99999 元',data:DEMO()}).value.constraints.maxTotal,null,'不合理的金額丟掉');
+});
+check('階段2 對話','改口合併：「算了改吃飯」只換掉飯麵，熱的和預算留著；不吃的東西會累加；重新點就重來',()=>{
+  const first=Core.mergeNeed(null,AI({constraints:{hot:true,staples:['麵'],maxTotal:150,noEat:['香菜']}}));
+  const m=Core.mergeNeed(first,AI({intent:'modify',constraints:{staples:['飯'],noEat:['蔥']}}));
+  eq(m.staples,['飯']); eq(m.hot,true); eq(m.maxTotal,150); eq(m.noEat,['香菜','蔥']);
+  eq(Core.mergeNeed(m,AI({intent:'modify',constraints:{cheap:true,maxTotal:100}})).maxTotal,100,'新預算蓋掉舊的');
+  const fresh=Core.mergeNeed(m,AI({intent:'order',constraints:{food:['粥']}}));
+  eq(fresh.staples,null); eq(fresh.food,['粥']); eq(fresh.hot,null);
+});
+check('階段2 對話','AI 聽懂的條件 → 照全班規格的需求規格（Need），跟關鍵字版結果一樣',()=>{
+  const c=Core.mergeNeed(null,Core.checkAI(AI({constraints:{hot:true,staples:['飯','麵'],maxTotal:150}}),{text:STORY_TEXT,data:DEMO()}).value);
+  const opt={place:'宿舍',deadline:T(16,40),now:T(15),prefs:PREFS};
+  const a=Core.needFrom(c,opt),k=Core.need(STORY_TEXT,opt);
+  eq(Object.keys(a),['hot','staples','maxTotal','noEat','deliverTo','deadline']); eq(a,k);
+  eq(solveStory(a,{text:Core.queryText(c)}).proposals[0].store,'劉阿豪牛肉麵','還是推劉阿豪');
+});
+check('階段2 對話','條件轉成給評分用的關鍵字：趕時間、省錢、清淡、菜名都帶得到',()=>{
+  const q=Core.queryText({hot:null,staples:null,maxTotal:null,noEat:[],food:['雞肉飯'],rush:true,cheap:true,light:true});
+  ok(/雞肉飯/.test(q)&&/快/.test(q)&&/便宜/.test(q)&&/清淡/.test(q),q);
+  eq(solveStory(STORY_NEED(),{text:Core.queryText({food:[],rush:true})}).mode,'rush');
+});
+check('階段2 對話','什麼都沒說清楚（只說「好餓」）→ 先追問一次；問過了就直接推薦，不會一直問',()=>{
+  const v=AI({missing_fields:['food'],reply:'想吃飯、麵還是粥？'});const c=Core.mergeNeed(null,v);
+  ok(Core.askFirst(c,v,false),'第一次要問'); ok(!Core.askFirst(c,v,true),'問過就不問');
+  ok(!Core.askFirst(Core.mergeNeed(null,AI({constraints:{food:['粥']},missing_fields:['maxTotal']})),AI({missing_fields:['maxTotal']}),false),'有說吃什麼就不用問預算');
+});
+check('階段2 對話','AI 的推薦口吻：只能提前三名的店和餐點、數字只能是它們的價格和分鐘；亂講就不用',()=>{
+  const top=[{store:'劉阿豪牛肉麵',items:'紅燒牛肉麵',total:140,etaMinutes:25},{store:'巷口雞肉飯',items:'雞肉飯',total:95,etaMinutes:20}];
+  const ctx={text:STORY_TEXT,allowed:top,data:DEMO()};
+  ok(Core.safeReply('天冷，劉阿豪的紅燒牛肉麵 140 元、25 分鐘到，很暖胃。',ctx),'正常的要通過');
+  eq(Core.safeReply('推薦紅燒牛肉麵，只要 99 元！',ctx),'','價格不對');
+  const other=DEMO().find(r=>!top.some(t=>t.store===r.store));
+  eq(Core.safeReply(`也可以試試${other.store}`,ctx),'','提到前三名以外的店');
+  eq(Core.safeReply('<img src=x onerror=alert(1)>好吃',ctx),'','不能有網頁標籤');
+  eq(Core.safeReply('想吃飯還是麵？',{text:'好餓',allowed:[],data:DEMO()}),'想吃飯還是麵？','追問可以');
+  // 不能改順序：先講到的一定要是第一名；店名用簡稱（去掉分店名）也認得出來
+  const t2=[{store:'有料食堂 中原旗艦店',items:'滷肉飯套餐',total:115,etaMinutes:10},{store:'阿伯滷肉飯 (中壢中山東店)',items:'滷肉飯',total:63,etaMinutes:15}];
+  const real=Core.rows(Core.STORES),c2={text:'便宜一點',allowed:t2,data:real};
+  eq(Core.safeReply('首推阿伯滷肉飯只要 63 元！',c2),'','把第二名說成首推');
+  ok(Core.safeReply('推有料食堂的滷肉飯套餐，10 分鐘到；阿伯滷肉飯 63 元更便宜。',c2),'第一名先講就可以');
+  const outside=real.find(r=>!t2.some(t=>t.store===r.store)&&r.store.split(/[\s(（]/)[0].length>=3);
+  eq(Core.safeReply(`推有料食堂，也可以吃${outside.store.split(/[\s(（]/)[0]}`,c2),'','用簡稱提到前三名以外的店');
+});
+acheck('階段2 對話','連不上 AI、逾時、回的不是 JSON → 回 null，畫面標「關鍵字模式」，照樣能點',async()=>{
+  for(const mode of ['fail','hang','500']){const c=mk({fetch:fakeNet(mode),chatTimeout:50});eq(await c.chat({mode:'parse',text:'好餓'}),null,mode);eq(c.aiStatus,'off',mode)}
+  const f=fakeNet('ok',{ok:true,data:AI({reply:'想吃什麼？'})}),c=mk({fetch:f});
+  const r=await c.chat({mode:'parse',text:'好餓'}); eq(r.reply,'想吃什麼？'); eq(c.aiStatus,'on');
+  eq(f.calls[0].method,'POST'); ok(f.calls[0].url.endsWith('/api/chat')); eq(f.calls[0].body.text,'好餓');
+  eq(await Cloud.create({base:'',storage:fakeStorage(),fetch:f}).chat({mode:'parse',text:'x'}),null,'沒設定雲端就不呼叫');
+});
+
 // ═════ 1/1 階段 6：雲端持久化＋個資保護＋無網路降級 ═════
 // 假的網路和假的瀏覽器儲存空間，不用真的連線就能檢查
 function fakeStorage(){const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}

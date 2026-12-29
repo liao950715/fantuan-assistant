@@ -14,13 +14,14 @@ function uuid(){
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`}
 const pick=S=>{const o={};for(const k of KEEP)if(S&&S[k]!==undefined)o[k]=S[k];return o};
 
-function create({base='',fetch:f=globalThis.fetch&&globalThis.fetch.bind(globalThis),storage,timeout=4000,onStatus=()=>{}}){
+function create({base='',fetch:f=globalThis.fetch&&globalThis.fetch.bind(globalThis),storage,timeout=4000,chatTimeout=Math.max(timeout*2,10000),onStatus=()=>{},onAi=()=>{}}){
   // status：local＝沒設定雲端、online＝已同步、offline＝連不上（降級）
-  let status=base?'connecting':'local',lastError='';
+  let status=base?'connecting':'local',lastError='',aiStatus=base?'unknown':'off';
+  const setAi=s=>{if(s!==aiStatus){aiStatus=s;onAi(s)}};
   const set=s=>{if(s!==status){status=s;onStatus(s)}};
   function id(){let u=storage.getItem(UID_KEY);if(!u||!UUID.test(u)){u=uuid();storage.setItem(UID_KEY,u)}return u}
-  async function call(method,path,body){
-    const c=new AbortController(),t=setTimeout(()=>c.abort(),timeout);
+  async function call(method,path,body,ms=timeout){
+    const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);
     try{const r=await f(base+path,{method,headers:{'Content-Type':'application/json','X-User-Id':id()},body:body?JSON.stringify(body):undefined,signal:c.signal});
       const j=await r.json().catch(()=>({}));
       if(!r.ok)throw new Error(j.error||'HTTP '+r.status);return j}
@@ -40,7 +41,13 @@ function create({base='',fetch:f=globalThis.fetch&&globalThis.fetch.bind(globalT
   // 一鍵清除：雲端刪成功才換新 ID；沒網路就照實回報沒刪掉
   async function clear(){const ok=await safe(async()=>{await call('DELETE','/api/me');return true});
     if(ok)storage.removeItem(UID_KEY);return ok}
-  return {id,push,pull,feedback,clear,get status(){return status},get lastError(){return lastError}}}
+  // 問 AI（需求對話）：連不上、逾時、格式不對 → 回 null，畫面改用關鍵字比對
+  async function chat(payload){if(!base)return null;
+    try{const j=await call('POST','/api/chat',payload,chatTimeout);
+      if(!j||!j.ok||!j.data||typeof j.data!=='object')throw new Error(j&&j.error||'AI 沒有回 JSON');
+      setAi('on');return j.data}
+    catch(e){lastError=e&&e.name==='AbortError'||/abort/i.test(e&&e.message)?`AI 超過 ${chatTimeout/1000} 秒沒回應`:e&&e.message||String(e);setAi('off');return null}}
+  return {id,push,pull,feedback,clear,chat,get status(){return status},get aiStatus(){return aiStatus},get lastError(){return lastError}}}
 
 const Cloud={create,pick,KEEP};
 if(typeof module!=='undefined')module.exports=Cloud;

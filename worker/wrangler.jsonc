@@ -4,6 +4,7 @@
   "name": "fantuan-api",
   "main": "src/index.js",
   "compatibility_date": "2025-11-01",
+  "ai": { "binding": "AI" },
   "d1_databases": [
     {
       "binding": "DB",

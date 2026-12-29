@@ -63,6 +63,7 @@ aside h4{margin:18px 0 6px}
 aside details{margin-top:4px}aside summary{cursor:pointer;font-size:13px;opacity:.8}
 aside pre{white-space:pre-wrap;word-break:break-all;font:12px/1.5 ui-monospace,Consolas,monospace;margin:4px 0}
 .chk{font-size:14px}
+.pitch{margin:0 0 6px}
 /* 右下角：雲端狀態 */
 #net{position:fixed;right:12px;bottom:10px;z-index:4;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 10px;opacity:.85}
 #net.off{border-color:var(--c);opacity:1}
@@ -102,12 +103,16 @@ const apiParam=new URLSearchParams(location.search).get('api');
 const API_BASE=apiParam&&/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(apiParam)?apiParam:API;
 const cloudOff=()=>localStorage.getItem('fantuan-cloud')==='off';
 const net=document.getElementById('net');
-function showNet(){const st=cloud.status;
-  net.textContent=DEMO?'展示模式：資料只存在這台裝置':cloudOff()?'雲端備份已關閉：只存在這台裝置':!API_BASE?'還沒設定雲端：只存在這台裝置':
+const aiOn=()=>!DEMO&&!!API_BASE&&!cloudOff();
+function showNet(){const st=cloud.status,ai=cloud.aiStatus;
+  const sync=DEMO?'展示模式：資料只存在這台裝置':cloudOff()?'雲端備份已關閉：只存在這台裝置':!API_BASE?'還沒設定雲端：只存在這台裝置':
     st==='online'?'☁ 已同步雲端':st==='offline'?'離線降級模式：先存在這台裝置，連上後再同步':'連線雲端中…';
-  net.className=st==='offline'?'off':'';net.title=st==='offline'?'原因：'+cloud.lastError:''}
+  // 需求對話：AI 聽懂；連不上就改用關鍵字比對
+  const talk=!aiOn()?'關鍵字比對':ai==='off'?'AI 連不上：改用關鍵字比對':'AI 理解對話';
+  net.textContent=sync+'・'+talk;
+  const off=st==='offline'||aiOn()&&ai==='off';net.className=off?'off':'';net.title=off?'原因：'+cloud.lastError:''}
 let cloud;
-const makeCloud=()=>{cloud=Cloud.create({base:DEMO||cloudOff()?'':API_BASE,storage:localStorage,onStatus:showNet});showNet()};
+const makeCloud=()=>{cloud=Cloud.create({base:DEMO||cloudOff()?'':API_BASE,storage:localStorage,onStatus:showNet,onAi:showNet});showNet()};
 makeCloud();
 // 先跟雲端對過一次才開始上傳，免得新裝置把空白資料蓋掉雲端上的
 let synced=false,syncing=false,pushT=null;const loadedAt=S.savedAt||0;
@@ -149,12 +154,12 @@ const HANDOFF={Wake:['①','啟動需求對話','智慧鬧鐘','需求對話'],N
   Consent:['④','方案確認','需求對話','代理人'],Order:['⑤','訂購單','代理人','需求對話、智慧學習'],Feedback:['⑥','反饋','需求對話','智慧學習'],Rule:['⑦','更新後的偏好','智慧學習','解決方案']};
 function handoff(code,fields,note=''){S.log.push({code,t:hm(nowMin()%1440),fields,note});S.log=S.log.slice(-150);save();renderPanel()}
 // 代理人工作紀錄：每一步在做什麼
-function step(text){S.log.push({code:'Step',t:hm(nowMin()%1440),text});S.log=S.log.slice(-150);save();renderPanel()}
+function step(text,json){S.log.push({code:'Step',t:hm(nowMin()%1440),text,...(json?{json}:{})});S.log=S.log.slice(-150);save();renderPanel()}
 const val=v=>Array.isArray(v)?v.join('、')||'（無）':v===''||v==null?'（無）':String(v);
 function renderPanel(){if(!document.body.classList.contains('log'))return;
   panel.innerHTML=`<div class="ph"><b>後台：代理人工作紀錄</b><span class="r"><button data-a="clr">清空紀錄</button><button data-a="close">關閉</button></span></div>
 <small>● 是代理人每一步在做什麼；編號 ①～⑦ 是五個部分交給下一步的資料（欄位照全班規格 SPEC.md），點「看 JSON」看原始資料。</small>
-${S.log.length?S.log.map(x=>{if(x.code==='Step')return `<div class="st"><span>${x.t}</span> ● ${esc(x.text)}</div>`;
+${S.log.length?S.log.map(x=>{if(x.code==='Step')return `<div class="st"><span>${x.t}</span> ● ${esc(x.text)}${x.json?`<details><summary>看 AI 回的 JSON</summary><pre>${esc(JSON.stringify(x.json,null,1))}</pre></details>`:''}</div>`;
   const [n,name,from,to]=HANDOFF[x.code];return `<div class="h"><b>${n} ${name}（${x.code}）</b><small>${from} → ${to}・${x.t}</small>
 <div class="kv">${Object.entries(x.fields).map(([k,v])=>`<span>${k}</span><span>${esc(val(v))}</span>`).join('')}</div>${x.note?`<small>${esc(x.note)}</small>`:''}
 <details><summary>看 JSON</summary><pre>${esc(JSON.stringify(x.fields,null,1))}</pre></details></div>`}).join(''):'<p>還沒有紀錄。按「叫我」開始。</p>'}
@@ -238,7 +243,7 @@ document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.tri
   if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();renderPanel();return say('記憶已清除。')}
   if(/跟上次一樣|老樣子|再點一次|再來一份/.test(t))return reorder();
   if(/記住|以後|我不吃|上限|預算|太油|少油/.test(t))return remember(t);
-  search(t)};
+  understand(t)};
 function remember(t){const got=[];
   if(/不.{0,2}辣/.test(t)){S.noSpicy=true;got.push('不吃辣')}
   const a=t.match(/不吃([^\s，,、。辣]+)/);if(a){S.avoid.push(a[1]);got.push('不吃'+a[1])}
@@ -281,19 +286,50 @@ async function choose(t,res,w){const pool=res.proposals;
     if(top.length||out.note)return {top,note:esc(out.note||'')};
   }catch(e){}
   return {top:pool.slice(0,5)}}
-async function search(t){busy=true;const now=nowMin();let when=Core.parseWhen(t,now),late='';
+// ── 需求對話接 AI ──
+// AI 只負責「聽懂」（轉成條件）和「講話」（追問、推薦口吻）。它回的 JSON 先過 Core.checkAI，
+// 講的話先過 Core.safeReply；任何一關不過、或連不上，就改用原本的關鍵字比對。挑選和算錢一律是程式做。
+const CONVO_MS=15*60e3;
+async function understand(t){
+  if(!aiOn())return search(t);
+  busy=true;const d=say('<small>AI 正在理解你說的話…</small>');d.classList.add('wait');
+  const prev=S.convo&&Date.now()-S.convo.at<CONVO_MS?S.convo:null;
+  const raw=await cloud.chat({mode:'parse',text:t,prev:prev&&prev.c});
+  const chk=raw&&Core.checkAI(raw,{text:t,data:DATA});idle();
+  if(!chk||!chk.ok){step(`AI ${raw?'回的格式不對（'+chk.err+'）':'沒回應（'+cloud.lastError+'）'}，改用關鍵字比對`,raw||undefined);return search(t)}
+  const v=chk.value,c=Core.mergeNeed(prev&&prev.c,v),said=Object.values(v.constraints).some(x=>x!=null);
+  step(`AI 聽懂：${{order:'新的點餐',modify:'改口，在上一輪的條件上改',chitchat:'閒聊',recommend:'推薦'}[v.intent]}${chk.dropped.length?`；程式丟掉 AI 自己編的：${chk.dropped.join('、')}`:''}`,raw);
+  const reply=Core.safeReply(v.reply,{text:t,allowed:[],data:DATA});
+  const chips=`<div class="r">${['飯','麵','粥','清淡的','便宜的'].map(x=>`<button data-v="${x}">${x}</button>`).join('')}</div>`;
+  const askChips=box=>pick(box,x=>{q.value=x;document.getElementById('f').requestSubmit()});
+  if(v.intent==='chitchat'&&!said){step('閒聊，不搜尋');return askChips(say(`${esc(reply||'想吃點什麼呢？')}<small>可以直接說想吃的，或點下面：</small>${chips}`))}
+  const asked=!!(prev&&prev.asked);S.convo={c,at:Date.now(),asked};save();
+  if(Core.askFirst(c,v,asked)){S.convo.asked=true;save();step('還不知道想吃什麼，先追問一次（只問一次）');
+    return askChips(say(`${esc(reply||'想吃飯、麵還是粥？')}${chips}`))}
+  search(t,{c})}
+// 推薦口吻：AI 只拿到程式排好的前三名，講的話過 safeReply 才顯示（店名、餐點、數字都要對得上）
+async function aiPitch(d,t,top,w){
+  const cand=top.slice(0,3).map(({store,items,total,etaMinutes,reasons})=>({store,items,total,etaMinutes,reasons}));
+  const raw=await cloud.chat({mode:'recommend',text:t,weather:wText(w),candidates:cand});
+  const chk=raw&&Core.checkAI(raw,{text:t,data:DATA});
+  const r=chk&&chk.ok?Core.safeReply(chk.value.reply,{text:t,allowed:cand,data:DATA}):'';
+  step(r?'AI 推薦口吻：通過檢查（只提到前三名、數字都對）':`AI 推薦口吻：${raw?'沒通過檢查，不顯示':'沒回應'}，照原本的清單`,raw||undefined);
+  if(r&&d.isConnected){const p=document.createElement('p');p.className='pitch';p.textContent='🍙 '+r;d.prepend(p);chat.scrollTop=chat.scrollHeight}}
+async function search(t,ai={}){busy=true;const now=nowMin();let when=Core.parseWhen(t,now),late='';
+  // AI 聽懂的條件（ai.c）→ 轉成需求規格和給評分用的關鍵字；沒有 AI 就照原本用整句話
+  const qt=ai.c?Core.queryText(ai.c):t;
   if(when!=null&&when<now+15){late=`${hm(when)} 太趕了，改成盡快送`;when=null}
   const dl=S.wake&&S.wake.deadline>now?S.wake.deadline:null;
-  const nd=Core.need(t,{place:S.place,deadline:dl,now,prefs:S,when});
-  step(`解析你說的話：${[nd.hot?'要熱的':'',nd.staples.length?nd.staples.join('或'):'',nd.maxTotal+' 元內',nd.noEat.length?'不吃'+nd.noEat.join('、'):'',nd.deadline+' 前送到'].filter(Boolean).join('、')}`);handoff('Need',nd);
+  const nd=ai.c?Core.needFrom(ai.c,{place:S.place,deadline:dl,now,prefs:S,when}):Core.need(t,{place:S.place,deadline:dl,now,prefs:S,when});
+  step(`${ai.c?'AI 條件交給程式（合併改口後）':'關鍵字解析'}：${[nd.hot?'要熱的':'',nd.staples.length?nd.staples.join('或'):'',nd.maxTotal+' 元內',nd.noEat.length?'不吃'+nd.noEat.join('、'):'',nd.deadline+' 前送到'].filter(Boolean).join('、')}`);handoff('Need',nd);
   const d=say(`<small>正在瀏覽${DEMO?'示意店家':' Uber Eats'}…</small>`),wp=weather();await wait(900);
   if(!DEMO){d.innerHTML='<small>正在瀏覽 foodpanda…</small>';await wait(900)}
   d.innerHTML='<small>看天氣、營業時間，比對你的偏好與規則…</small>';const w=await wp;
-  const {hits,miss,near}=Core.wants(t,DATA),m=esc(miss.join('、'));
-  const res=Core.solveRelaxed(nd,{data:DATA,now,prefs:S,rules:Core.activeRules(S.rules,ruleNow()),orders:S.orders,weather:w,text:t,when,hits,budgetLeft:budgetLeft(),extraEta:Core.placeExtra(S.place),blocked:blockedStores()});
+  const {hits,miss,near}=Core.wants(qt,DATA),m=esc(miss.join('、'));
+  const res=Core.solveRelaxed(nd,{data:DATA,now,prefs:S,rules:Core.activeRules(S.rules,ruleNow()),orders:S.orders,weather:w,text:qt,when,hits,budgetLeft:budgetLeft(),extraEta:Core.placeExtra(S.place),blocked:blockedStores()});
   const MODE={normal:'',rush:'趕時間：時間佔 50%',save:'省錢：價格佔 50%'}[res.mode];
   const relaxNote=res.relaxed.length?`原本的條件一個都不剩，我依序放寬了：${res.relaxed.join('、')}（不吃的東西不會放寬）`:'';
-  const {top,note}=await choose(t,res,w);idle();
+  const {top,note}=await choose(qt,res,w);idle();
   if(res.relaxed.length)step('全被排除，依序放寬：'+res.relaxed.join('、'));
   step(`過濾：${DATA.length} 個餐點，排除 ${res.out.length} 個（${Object.entries(Core.tally(res.out)).map(([k,v])=>k+' '+v).join('、')||'無'}），剩 ${res.proposals.length} 個`);
   if(top.length)step(`評分排序：${MODE||'一般模式'}，第一名 ${top[0].store} ${top[0].s} 分`);
@@ -308,6 +344,7 @@ async function search(t){busy=true;const now=nowMin();let when=Core.parseWhen(t,
   if(!top.length){const closed=when==null&&!DATA.some(r=>Core.openAt(r,now));
     d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':esc(res.relax)}</small>`;chat.scrollTop=chat.scrollHeight;return}
   d.innerHTML=`${lead}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}・${p.s} 分</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
+  if(ai.c)aiPitch(d,t,top,w);
   pick(d,i=>{say(esc(top[i].items),1);if(top[i].notes.length)step('帶入記憶備註：'+top[i].notes.join('、'));confirmOrder(DATA[top[i].id],{when,notes:top[i].notes})})}
 
 // 確認：數量、同店加點、備註、送達時間 → ④ 方案確認

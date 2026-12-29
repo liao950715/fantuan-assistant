@@ -1,6 +1,9 @@
 // 雲端後台的整合測試：對真的 Worker（本機 wrangler dev 或已部署的網址）打一輪。
 // 用法：先 npm run dev，再 node test-api.mjs　或　node test-api.mjs https://你的-worker網址
 // 每次都用新的隨機 ID，跑完會把自己的資料刪掉。
+import { createRequire } from 'module';
+const Core = createRequire(import.meta.url)('../core.js');
+const DATA = Core.rows(Core.STORES);
 const B = process.argv[2] || 'http://127.0.0.1:8787';
 const O = 'http://127.0.0.1:8765';
 const id = () => crypto.randomUUID();
@@ -80,6 +83,34 @@ const tests = [
     const r = (await req('/api/state', { uid: u })).json; assert(r.state === null && r.updated_at === 0, JSON.stringify(r));
   }],
   ['不存在的網址 → 404', async () => { assert((await req('/api/nope', { uid: id() })).status === 404) }],
+  // ── 需求對話接 AI（會真的呼叫 Workers AI，每條用掉約 6 Neurons）──
+  ['AI：格式不對（沒有 mode、太長）→ 400，不會去叫 AI', async () => {
+    assert((await req('/api/chat', { method: 'POST', uid: id(), body: { text: '好餓' } })).status === 400, 'mode');
+    assert((await req('/api/chat', { method: 'POST', uid: id(), body: { mode: 'parse', text: '餓'.repeat(201) } })).status === 400, '太長');
+  }],
+  ['AI 聽懂牛肉麵故事：回的 JSON 過得了網頁的檢查，熱的、飯或麵、150 元內', async () => {
+    const u = id(), text = '嗯，我其實想吃一點熱的，飯跟麵都可。150 元內';
+    const r = await req('/api/chat', { method: 'POST', uid: u, body: { mode: 'parse', text } });
+    assert(r.json?.ok, JSON.stringify(r.json));
+    const c = Core.checkAI(r.json.data, { text, data: DATA }); assert(c.ok, c.err);
+    const k = c.value.constraints; assert(k.hot === true && k.maxTotal === 150 && (k.staples || []).length === 2, JSON.stringify(k));
+    await req('/api/me', { method: 'DELETE', uid: u });
+  }],
+  ['AI 聽懂改口：「算了改吃飯，便宜一點」→ modify，合併後飯、要便宜、熱的和預算留著', async () => {
+    const u = id(), text = '算了改吃飯，便宜一點', prev = { hot: true, staples: ['麵'], maxTotal: 150, noEat: null, food: ['牛肉麵'], rush: null, cheap: null, light: null };
+    const r = await req('/api/chat', { method: 'POST', uid: u, body: { mode: 'parse', text, prev } });
+    const c = Core.checkAI(r.json?.data, { text, data: DATA }); assert(c.ok, c.err);
+    assert(c.value.intent === 'modify', c.value.intent);
+    const m = Core.mergeNeed(prev, c.value); assert(m.staples.join() === '飯' && m.cheap === true && m.hot === true && m.maxTotal === 150, JSON.stringify(m));
+    await req('/api/me', { method: 'DELETE', uid: u });
+  }],
+  ['AI 推薦口吻：只拿前三名，講的話過得了防編造檢查', async () => {
+    const u = id(), top = [{ store: '劉阿豪牛肉麵', items: '紅燒牛肉麵', total: 140, etaMinutes: 25, reasons: '熱湯' }, { store: '巷口雞肉飯', items: '雞肉飯', total: 95, etaMinutes: 20, reasons: '便宜' }];
+    const r = await req('/api/chat', { method: 'POST', uid: u, body: { mode: 'recommend', text: '想吃熱的', weather: '12 度', candidates: top } });
+    const c = Core.checkAI(r.json?.data, { text: '想吃熱的' }); assert(c.ok, c.err);
+    assert(Core.safeReply(c.value.reply, { text: '想吃熱的', allowed: top, data: DATA }), '沒通過：' + c.value.reply);
+    await req('/api/me', { method: 'DELETE', uid: u });
+  }],
 ];
 
 let pass = 0;
