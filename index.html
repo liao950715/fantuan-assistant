@@ -366,7 +366,11 @@ document.addEventListener('visibilitychange',()=>document.body.classList.toggle(
 // 開始聊天後，中間的大飯糰收起來
 new MutationObserver(()=>document.body.classList.toggle('talking',chat.children.length>0)).observe(chat,{childList:true});
 // 手機上提示字太長會被切掉，改短一點
-const mq=matchMedia('(max-width:419px)'),fitPh=()=>q.placeholder=mq.matches?'想吃什麼？例如：粥、150 元內':'想吃什麼？例如：粥、150 元內、快一點';fitPh();mq.addEventListener('change',fitPh);
+const mq=matchMedia('(max-width:419px)'),fitPh=()=>q.placeholder=DEMO?'想吃什麼？按 Tab 填入這個情境的台詞':mq.matches?'想吃什麼？例如：粥、150 元內':'想吃什麼？例如：粥、150 元內、快一點';fitPh();mq.addEventListener('change',fitPh);
+// 展示模式：輸入框是空的（或還是剛填的台詞）時按 Tab，填入這個情境的台詞；等回饋時填回饋那句
+q.addEventListener('keydown',e=>{if(!DEMO||e.key!=='Tab'||e.shiftKey||e.isComposing)return;
+  const L=SC.lines||[],v=q.value.trim();if(!L.length||(v&&!L.includes(v)))return;
+  e.preventDefault();q.value=(S.pendingFb&&L[1])||L[0];q.setSelectionRange(q.value.length,q.value.length)});
 
 // ═════ 02 需求對話 ═════
 const FB_CHIPS=['很好吃','太甜','太辣','太鹹','太慢','份量太少','太貴','沒有'];

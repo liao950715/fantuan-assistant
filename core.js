@@ -126,16 +126,20 @@ function alarm({now,meals=MEALS,nextEvent=null,schedule=null,place='',asked='',a
   }
   return quiet('現在不是吃飯時間');
 }
-// 展示控制列的情境（用展示店家）：clock＝開始時間
+// 展示控制列的情境（用展示店家）：clock＝開始時間；lines＝展示時按 Tab 填入的台詞［點餐, 回饋］
 const SCENARIOS={
   story:{name:'牛肉麵故事',clock:900,place:'宿舍',schedule:[[1020,1140]],rain:false,lastMealAt:null,budgetLeft:null,
-    intro:'現在是 15:00，你在宿舍，17:00 有事。按「叫我」開始。'},
+    intro:'現在是 15:00，你在宿舍，17:00 有事。按「叫我」開始。',
+    lines:['想吃熱的牛肉麵，150 元內','冬瓜茶太甜']},
   busy:{name:'滿堂趕課日',clock:720,place:'系館',schedule:[[490,720],[745,900]],rain:false,lastMealAt:null,budgetLeft:null,
-    intro:'現在是 12:00，剛在系館下課，12:25 又有課，中間只有 25 分鐘。'},
+    intro:'現在是 12:00，剛在系館下課，12:25 又有課，中間只有 25 分鐘。',
+    lines:['最快送到的就好','太慢']},
   rain:{name:'下雨懶得出門',clock:690,place:'宿舍',schedule:[[810,960]],rain:true,lastMealAt:null,budgetLeft:null,
-    intro:'現在是 11:30，外面下雨，你在宿舍，13:30 才有課。'},
+    intro:'現在是 11:30，外面下雨，你在宿舍，13:30 才有課。',
+    lines:['想吃熱的','很好吃']},
   full:{name:'剛吃飽／預算見底',clock:1110,place:'宿舍',schedule:[],rain:false,lastMealAt:1070,budgetLeft:60,
-    intro:'現在是 18:30，40 分鐘前才吃過，本週預算只剩 60 元。'}
+    intro:'現在是 18:30，40 分鐘前才吃過，本週預算只剩 60 元。',
+    lines:['吃點小東西就好','份量太少']}
 };
 
 // ═════ 02 需求對話 ═════
