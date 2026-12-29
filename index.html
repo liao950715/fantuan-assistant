@@ -302,6 +302,7 @@ function renderDP(){
 <label class="fld"><span>地點</span><select data-a="place">${placeOpts()}</select></label>
 <button type="button" class="f go" data-a="wake">叫我：讓小秘書馬上開口</button>
 <div class="fld"><span>突發狀況</span><div class="grp"><button type="button" data-a="delay"${injectFault?'':' disabled'}>模擬商家延遲 15 分鐘</button><button type="button" data-a="oos"${injectFault?'':' disabled'}>模擬商家缺貨取消</button></div><small>下單後、訂單還在跑的時候才能按</small></div>
+<button type="button" data-a="auth">${S.auth&&S.auth.on?'取消事先授權（目前 '+authText(S.auth)+'）':'事先授權：'+S.cap+' 元內、點過的店自動填好結帳單'}</button>
 <div class="grp"><button type="button" data-a="log">查看後台</button><button type="button" data-a="reset">重置展示</button><button type="button" data-a="exit">離開展示</button></div>${stat}`
   :`<p><small>用全班範例的店家跑情境。展示的資料和平常分開存，不會動到平常的紀錄。</small></p>${sc}
 <button type="button" class="f go" data-a="start">開始展示</button>
@@ -328,6 +329,7 @@ dp.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const
   if(a==='exit')return goto(false);
   if(a==='log'){closeDP();return togglePanel(true)}
   if(a==='wake'){closeDP();return auto(true)}
+  if(a==='auth'){closeDP();const on=S.auth&&S.auth.on;say(on?'取消授權':'授權自動下單',1);return authorize(on?'取消授權':'授權')}
   if((a==='delay'||a==='oos')&&injectFault){closeDP();say(`<small>（展示）${esc(b.textContent)}</small>`);return injectFault(a)}
   if(a==='reset'){if(busy||S.active)return say('<small>訂單還在跑，等送到再重置。</small>');
     const sc=S.scene;S=JSON.parse(JSON.stringify(DEF));S.scene=sc;SC=Core.SCENARIOS[sc]||Core.SCENARIOS.story;T0=Date.now();S.place=SC.place;
@@ -381,6 +383,7 @@ document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.tri
   if(/(開啟|打開).{0,2}雲端/.test(t))return enableCloud();
   if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();renderPanel();renderCtl();return say('記憶已清除。')}
   if(/跟上次一樣|老樣子|再點一次|再來一份/.test(t))return reorder();
+  if(/授權|自動下單|自動點/.test(t)&&t.length<20)return authorize(t);
   if(/記住|以後|我不吃|上限|預算|太油|少油/.test(t))return remember(t);
   understand(t)};
 function remember(t){const got=[];
@@ -389,6 +392,13 @@ function remember(t){const got=[];
   const n=t.match(/(\d+)/);if(n){S.cap=+n[1];got.push(`每餐上限 ${S.cap} 元`)}
   if(/太油|少油/.test(t)){S.oily='less';got.push('不喜歡太油，但偶爾可以（偏油的往後排，最近都吃清淡就少扣一點）')}
   save();say(got.length?'記住了：'+got.join('、')+'。':'我沒聽懂要記什麼，可以說「以後不吃辣」「每餐上限 120」或「不喜歡太油」。')}
+// 事先授權：之後第一名符合條件，就直接挑好、填好結帳單；付款一定由使用者按
+const authText=a=>`${a.cap} 元內${a.known?'、點過的店':''}`;
+function authorize(t){
+  if(/取消|關掉|關閉|不要|停止/.test(t)){S.auth=null;save();renderCtl();step('你取消了事先授權');return say('好，取消授權。之後每次都先列選項給你挑。')}
+  const n=+(t.match(/(\d+)/)||[])[1]||S.cap,known=!/不限|任何|所有|每一?家/.test(t);
+  S.auth={on:true,cap:n,known};save();renderCtl();step('你事先授權：'+authText(S.auth)+'，自動挑好、填好結帳單');
+  say(`好，之後只要第一名在 ${n} 元內${known?'、而且是你點過的店':''}，我就直接挑好、填好結帳單，你只要按一次付款。<small>運費是估的（Uber Eats）不會自動；付款一定由你按。說「取消授權」就關掉${known?'，說「授權不限店家」就不限點過的店':''}。</small>`)}
 // 一鍵清除我的雲端資料：刪掉雲端這個匿名 ID 的所有東西，之後只存在這台裝置
 function clearCloud(){if(DEMO)return say('展示模式本來就不會上傳。');if(cloudOff()||!API_BASE)return say('雲端沒有你的資料，目前只存在這台裝置。');
   const d=say(`要刪掉雲端上你的所有資料嗎？（設定、學到的規則、訂單、感想）<small>這台裝置上的不會動。刪掉後就不再上傳，想再備份可以說「開啟雲端」。</small><div class="r"><button class="f" data-v="y">確定刪除</button><button data-v="n">不要</button></div>`);
@@ -399,7 +409,7 @@ function clearCloud(){if(DEMO)return say('展示模式本來就不會上傳。')
 function enableCloud(){if(DEMO)return say('展示模式不上傳。');if(!API_BASE)return say('還沒設定雲端網址。');
   localStorage.removeItem('fantuan-cloud');makeCloud();synced=true;cloud.push(S).then(ok=>say(ok?'雲端備份開啟了，已經傳上去。':'雲端備份開啟了，但現在連不上，先存在這台裝置，連上後再同步。'))}
 function memory(){const f=o=>Object.entries(o).filter(e=>e[1]).map(([k,v])=>k+(v>0?' +':' ')+v).join('、')||'還沒有';
-  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}${S.oily==='less'?'<br>不喜歡太油（偶爾可以）':''}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}<br>學到的規則：${S.rules.length} 條<br>雲端：${esc(net.textContent)}<small>輸入「規則」看內容或刪掉；「清除雲端」一鍵刪掉雲端上的資料。雲端只用隨機的匿名 ID，不存姓名、電話、精確位置。</small>`)}
+  say(`每餐上限 ${S.cap} 元，最久等 ${S.maxEta} 分，本週已花 ${S.spent}／${S.weekly} 元<br>不吃：${[...S.avoid,S.noSpicy?'辣':''].filter(Boolean).map(esc).join('、')||'無'}${S.oily==='less'?'<br>不喜歡太油（偶爾可以）':''}<br>喜好：${f(S.likes)}<br>店家印象：${f(S.stores)}<br>事先授權：${S.auth&&S.auth.on?authText(S.auth)+'，自動填好結帳單':'沒有'}<br>學到的規則：${S.rules.length} 條<br>雲端：${esc(net.textContent)}<small>輸入「規則」看內容或刪掉；「清除雲端」一鍵刪掉雲端上的資料。雲端只用隨機的匿名 ID，不存姓名、電話、精確位置。</small>`)}
 function rules(){if(!S.rules.length)return say('還沒有學到規則。吃完一餐跟我說感想，例如「冬瓜茶太甜」。');
   const d=say('我學到的規則（只用在那家店的那樣東西；「全部」是每家都適用）：'+S.rules.map(r=>ruleLine(r,`<button data-v="${r.id}">刪除</button>`)).join(''));
   d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){b.disabled=true;delRule(b.dataset.v)}}}
@@ -483,9 +493,23 @@ async function search(t,ai={}){busy=true;mood('think',1);const now=nowMin();let 
   const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORE_N} 家店裡沒有${m}，要不要改吃這些？`;
   if(!top.length){const closed=when==null&&!DATA.some(r=>Core.openAt(r,now));
     mood('confused');d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':esc(res.relax)}</small>`;chat.scrollTop=chat.scrollHeight;return}
-  mood('smile');d.innerHTML=`${lead}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}・${p.s} 分</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
-  if(ai.c)aiPitch(d,t,top,w);
-  pick(d,i=>{say(esc(top[i].items),1);if(top[i].notes.length)step('帶入記憶備註：'+top[i].notes.join('、'));confirmOrder(DATA[top[i].id],{when,notes:top[i].notes})})}
+  const showList=(box,intro)=>{box.innerHTML=`${intro}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}・${p.s} 分</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
+    pick(box,i=>{say(esc(top[i].items),1);if(top[i].notes.length)step('帶入記憶備註：'+top[i].notes.join('、'));confirmOrder(DATA[top[i].id],{when,notes:top[i].notes})})};
+  mood('smile');
+  // 事先授權：第一名符合條件 → 不用再挑，直接填好結帳單（付款還是要你按）
+  const au=S.auth&&S.auth.on?Core.authOK(S.auth,top[0],DATA[top[0].id],S.orders):null;
+  if(au)step(au.ok?`符合事先授權（${authText(S.auth)}）→ 直接挑第一名、填好結帳單`:'沒有自動挑：'+au.why+'，照常列出選項');
+  if(au&&au.ok){const p=top[0];
+    d.innerHTML=`照你的授權，直接幫你挑好：<b>${esc(p.items)}</b><small>${esc(p.store)}・${esc(p.short)}・${head}</small><div class="r"><button data-v="more">看其他選項</button></div>`;
+    d.querySelector('button').onclick=e=>{e.target.disabled=true;say('看其他選項',1);showList(say(''),'其他選項：')};
+    if(p.notes.length)step('帶入記憶備註：'+p.notes.join('、'));
+    return autoOrder(p,when)}
+  showList(d,lead);
+  if(ai.c)aiPitch(d,t,top,w)}
+// 事先授權的自動排單：第一名一份、記憶備註帶入，直接到結帳預覽
+function autoOrder(p,when){const o=DATA[p.id],total=o.price+o.fee;
+  const c=Core.consent(o.store,[o.item].concat(o.gift?[o.gift]:[]),total);handoff('Consent',c,'事先授權：'+authText(S.auth));
+  checkout(o,c,{cart:[{...o,qty:1}],note:p.notes.join('、'),when,total,auto:p.notes,byAuth:true})}
 
 // 確認：數量、同店加點、備註、送達時間 → ④ 方案確認
 function slots(o){const out=[],start=Math.ceil((nowMin()+etaOf(o)+10)/30)*30;
@@ -531,7 +555,7 @@ function checkout(o,c,x){const quote={item:c.item,total:x.total},v=Core.preview(
 <div class="line"><span>外送費${o.est?'（估）':''}</span><span>${o.fee} 元</span></div><div class="line"><b>合計</b><b>${o.est?'約 ':''}${x.total} 元</b></div></div>
 <small>送到：${esc(S.place)}・${x.when!=null?hm(x.when)+' 送到':`盡快（約 ${etaOf(o)} 分）`}<br>備註：${esc(x.note)||'（無）'}${x.auto.length?`<br>「${esc(x.auto.join('、'))}」是照你上次的意見自動填的`:''}</small>
 <div class="chk">${v.checks.map(k=>`<div>${k.ok?'✓':'✗'} ${esc(k.text)}</div>`).join('')}</div>
-<small>小秘書只做到這一步，付款一定由你親自按。</small><div class="r"><button class="f" data-a="pay"${v.ok?'':' disabled'}>由我親自確認付款</button><button data-a="back">先不要</button></div>`);
+<small>${x.byAuth?'這張結帳單是照你的事先授權自動填好的；':'小秘書只做到這一步，'}付款一定由你親自按。</small><div class="r"><button class="f" data-a="pay"${v.ok?'':' disabled'}>由我親自確認付款</button><button data-a="back">先不要</button></div>`);
   d.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;lock(d);
     if(b.dataset.a==='back'){say('先不要',1);step('你沒有付款，訂單沒有送出');return say('好，沒有付款，也沒有下單。')}
     say('由我親自確認付款',1);step('付款前核對：'+v.checks.map(k=>(k.ok?'✓ ':'✗ ')+k.text).join('；'));

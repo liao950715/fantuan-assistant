@@ -375,6 +375,13 @@ function cancel(o){const i=STATES.indexOf(o.state);
   if(i<0)return {ok:false,reason:`訂單已經${o.state}`};
   if(i>=2)return {ok:false,reason:'店家已開始製作，無法取消'};
   return {ok:true,order:{...o,state:'已取消'}}}
+// 事先授權：符合條件就直接挑好、填好結帳單（付款仍要使用者自己按）
+// 條件：授權開著、合計在授權上限內、運費不是估的（金額要確定）、限點過的店時要點過這家
+function authOK(auth,p,row,orders=[]){if(!auth||!auth.on)return {ok:false,why:'沒有授權'};
+  if(row.est)return {ok:false,why:'運費是估的，金額還不確定，要你自己挑'};
+  if(p.total>auth.cap)return {ok:false,why:`第一名合計 ${p.total} 元，超過授權的 ${auth.cap} 元`};
+  if(auth.known&&!(row.count>0||orders.some(o=>o.status==='done'&&o.store===row.store)))return {ok:false,why:'第一名是沒點過的店'};
+  return {ok:true,why:''}}
 // 結帳預覽：逐項核對，全部打勾才能付款（place() 付款前也會再核對一次）
 function preview(c,quote){const same=quote.item===c.item,under=quote.total<=c.maxTotal;
   return {ok:same&&under,checks:[
@@ -445,7 +452,7 @@ function decay(r,nowMs){const days=Math.max(0,Math.floor((nowMs-(r.last_updated?
 const activeRules=(rules,nowMs)=>rules.map(r=>({...r,...decay(r,nowMs)})).filter(r=>!r.archived);
 
 const Core={STORES,DEMO_STORES,EST_FEE,DEF_HOURS,MEALS,STATES,PLACES,SCENARIOS,rows,hm,parseHM,openAt,
-  placeExtra,lead,nextFrom,inClass,cheapest,oily,minmax,weights,solveRelaxed,alarm,parseWhen,wants,need,consent,feedback,solve,place,advance,cancel,spent,learn,removeRule,mergeRules,decay,activeRules,preview,delayCheck,storeCancel,nextBest,tally,
+  placeExtra,lead,nextFrom,inClass,cheapest,oily,minmax,weights,solveRelaxed,alarm,parseWhen,wants,need,consent,feedback,solve,place,advance,cancel,spent,learn,removeRule,mergeRules,decay,activeRules,preview,authOK,delayCheck,storeCancel,nextBest,tally,
   AI_INTENTS,cnNums,checkAI,mergeNeed,needFrom,queryText,askFirst,safeReply};
 if(typeof module!=='undefined')module.exports=Core;
 globalThis.Core=Core;

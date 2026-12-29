@@ -503,6 +503,19 @@ check('階段2 AI','AI 把「熱湯」只記成要熱的 → 從原句補回「�
   eq(r.proposals[0].items.includes('湯')||D.find(d=>d.item===r.proposals[0].items).cat==='湯',true,'第一名不是湯：'+r.proposals[0].items);
 });
 
+check('代理人','事先授權：在上限內、點過的店、運費確定 → 直接填好結帳單；任一條不符 → 照常給你挑',()=>{
+  const row={store:'劉阿豪牛肉麵',count:2,est:false},p={total:140},a={on:true,cap:150,known:true};
+  eq(Core.authOK(a,p,row).ok,true);
+  eq(Core.authOK(null,p,row).ok,false,'沒授權');
+  eq(Core.authOK({...a,on:false},p,row).ok,false,'關掉了');
+  eq(Core.authOK({...a,cap:120},p,row).ok,false,'超過上限');
+  eq(Core.authOK(a,p,{...row,est:true}).ok,false,'運費是估的');
+  eq(Core.authOK(a,p,{...row,count:0}).ok,false,'沒點過');
+  eq(Core.authOK(a,p,{...row,count:0},[{status:'done',store:'劉阿豪牛肉麵'}]).ok,true,'這裡點過就算');
+  eq(Core.authOK(a,p,{...row,count:0},[{status:'cancelled',store:'劉阿豪牛肉麵'}]).ok,false,'取消的不算點過');
+  eq(Core.authOK({...a,known:false},p,{...row,count:0}).ok,true,'不限店家');
+});
+
 // ── 輸出 ──
 globalThis.TEST_RESULTS=results;
 globalThis.TEST_DONE=Promise.all(pending).then(()=>results);
