@@ -1,0 +1,14 @@
+// 飯糰助理的雲端後台（D1 資料庫 fantuan，2026-12-29 建立）
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fantuan-api",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "fantuan",
+      "database_id": "8bceffd8-6f39-4cf6-b0fa-57e9b1fe956c"
+    }
+  ]
+}

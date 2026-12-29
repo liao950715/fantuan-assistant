@@ -1,0 +1,13 @@
+{
+  "name": "fantuan-api",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "db:local": "wrangler d1 execute fantuan --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute fantuan --remote --file=schema.sql",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.172.1"
+  }
+}

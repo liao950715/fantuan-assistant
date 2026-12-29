@@ -15,14 +15,17 @@ small{opacity:.75}
 </head>
 <body>
 <h1>飯糰助理・自動檢查</h1>
-<p id="sum"></p>
+<p id="sum">檢查中…</p>
 <ul id="list"></ul>
 <script src="core.js"></script>
+<script src="cloud.js"></script>
 <script src="tests.js"></script>
 <script>
-const R=TEST_RESULTS,pass=R.filter(r=>r.ok).length,esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-document.getElementById('sum').textContent=`${pass}／${R.length} 通過${pass===R.length?'，全部通過':''}`;
-document.getElementById('list').innerHTML=R.map(r=>`<li class="${r.ok?'':'no'}">${r.ok?'✓ 通過':'✗ 不通過'}　[${esc(r.part)}] ${esc(r.name)}${r.ok?'':`<br><small>${esc(r.err)}</small>`}</li>`).join('');
+// 雲端的檢查是非同步的，等全部跑完再顯示
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+TEST_DONE.then(R=>{const pass=R.filter(r=>r.ok).length;
+  document.getElementById('sum').textContent=`${pass}／${R.length} 通過${pass===R.length?'，全部通過':''}`;
+  document.getElementById('list').innerHTML=R.map(r=>`<li class="${r.ok?'':'no'}">${r.ok?'✓ 通過':'✗ 不通過'}　[${esc(r.part)}] ${esc(r.name)}${r.ok?'':`<br><small>${esc(r.err)}</small>`}</li>`).join('')});
 </script>
 </body>
 </html>
