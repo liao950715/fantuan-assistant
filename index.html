@@ -2,82 +2,161 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#FAF9F5">
 <title>飯糰助理</title>
 <meta name="claude:search" content="飯糰助理是一個模擬外送點餐的 AI 代理人聊天室，分成智慧鬧鐘、需求對話、解決方案、代理人、智慧學習五個部分。吃飯時間會主動開口，跟它說想吃什麼，它會從 Uber Eats 與 foodpanda 的店家快照中列出備選，確認後模擬下單與追蹤，吃完把感想記成規則。旁邊的後台畫面列出五個部分之間的交接資料。又稱用餐小秘書、外送助理。">
 <style>
-/* 聊天室；白色加一個顏色 */
-:root{--bg:#fff;--c:#B4532A;--line:rgba(180,83,42,.22);color-scheme:light}
+/* 日系極簡：米白底、海苔黑字；可愛的只有飯糰 */
+:root{--bg:#FAF9F5;--card:#FFFFFF;--oat:#EDE9DF;--flax:#C6BDAE;--moss:#777D70;--ink:#30332E;--rice:#FFFDF8;--nori:#41443E;
+  --line:rgba(198,189,174,.6);--warn:#8F4A2C;--r:10px;color-scheme:light}
 *{box-sizing:border-box}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--c);font:16px/1.6 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
-body{display:flex;justify-content:center}
+html{height:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
+body{height:100%;height:100dvh;display:flex;justify-content:center;overflow:hidden}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-main{height:100%;flex:0 1 560px;min-width:0;padding:0 16px;display:flex;flex-direction:column}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
-header b{font-size:18px}
-header .r{flex-wrap:nowrap}
-#chat{flex:1;overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:14px}
-.m{max-width:90%;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-.m.me{align-self:flex-end;background:var(--c);color:var(--bg);padding:8px 14px;border-radius:18px}
-.m small{opacity:.7}
-.o{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--c);font:inherit;cursor:pointer}
-.o:hover:not(:disabled){border-color:var(--c)}
+main{height:100%;flex:0 1 840px;min-width:0;padding:0 20px;display:flex;flex-direction:column}
+header{flex:none;display:flex;align-items:center;gap:8px;height:58px;border-bottom:1px solid var(--line)}
+header b{font-size:18px;font-weight:600;letter-spacing:.06em}
+#mode{margin-left:auto;font-size:13px;color:var(--moss)}
+#logo,#big{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;border-radius:10px;min-height:0}
+#logo{width:44px;height:44px;margin-left:-6px;display:grid;place-items:center}
+#logo svg{width:36px;height:36px}
+/* 還沒開始聊：中間一隻大飯糰 */
+#empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding-bottom:6vh;animation:fade .3s ease}
+#big{width:150px;height:150px}#big svg{width:100%;height:100%}
+#empty p{margin:0;font-size:21px;font-weight:500;letter-spacing:.04em}
+body.talking #empty{display:none}
+body:not(.talking) #chat{display:none}
+@keyframes fade{from{opacity:0}}
+/* 對話 */
+#chat{flex:1;overflow-y:auto;padding:22px 0;display:flex;flex-direction:column;gap:16px;overscroll-behavior:contain}
+.row{display:flex;gap:10px;align-items:flex-start;max-width:94%;animation:fade .25s ease}
+.av{flex:none;width:30px;height:30px}
+.row.bot+.row.bot .av{visibility:hidden}
+.m{min-width:0;flex:1;display:flex;flex-direction:column;gap:8px;align-items:flex-start;padding-top:2px}
+.m.me{flex:none;align-self:flex-end;max-width:80%;background:var(--oat);padding:8px 14px;border-radius:12px 12px 4px 12px;animation:fade .2s ease}
+.m small{color:var(--moss);font-size:13.5px;line-height:1.55}
+.o{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border:1px solid var(--line);border-radius:var(--r);padding:11px 14px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.o small{color:var(--moss)}
+.m button{white-space:normal;text-align:left}
+.o:hover:not(:disabled){border-color:var(--moss)}
 .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-button,a.btn{font:inherit;cursor:pointer;border:1px solid var(--c);background:var(--bg);color:var(--c);border-radius:999px;padding:5px 14px;text-decoration:none;white-space:nowrap}
-button.f{background:var(--c);color:var(--bg)}
+button,a.btn{font:inherit;font-size:15px;cursor:pointer;border:1px solid var(--flax);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 14px;min-height:38px;text-decoration:none;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover:not(:disabled),a.btn:hover{border-color:var(--moss)}
+button.f{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:2px solid var(--c);outline-offset:2px}
-form{display:flex;gap:8px}
-#f{padding:12px 0 16px;border-top:1px solid var(--line)}
-.m form{width:100%}
-input{flex:1;min-width:0;font:inherit;color:var(--c);border:1px solid var(--line);border-radius:999px;padding:8px 16px;background:var(--bg)}
-input::placeholder{color:var(--c);opacity:.5}
-.bar{width:220px;max-width:100%;height:4px;background:var(--line);border-radius:4px;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:var(--c);transition:width .5s}
+button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input,select{font:inherit;color:var(--ink);border:1px solid var(--flax);border-radius:8px;background:var(--card)}
+input{flex:1;min-width:0;padding:7px 12px}
+input::placeholder{color:var(--moss)}
+select{padding:4px 8px;min-height:38px}
+.m form{width:100%;display:flex;gap:8px}
+@media (pointer:coarse){button,a.btn,select,.m input{min-height:44px}}
+/* 輸入列：固定在下面 */
+#f{flex:none;display:flex;gap:8px;padding:8px 0 calc(14px + env(safe-area-inset-bottom))}
+#f input{height:48px;border-radius:12px;padding:0 16px;font-size:16px}
+#f button{width:48px;height:48px;padding:0;border-radius:12px;flex:none}
+#f button svg{width:20px;height:20px}
+/* 輸入列上面一行小字：送到哪、下一件事（鬧鐘要用） */
+.ctl{flex:none;display:flex;flex-wrap:wrap;gap:2px 16px;align-items:center;padding-top:8px;font-size:13px;color:var(--moss);border-top:1px solid var(--line)}
+.ctl:empty{display:none}
+.ctl label{display:flex;gap:6px;align-items:center}
+.ctl select,.ctl input{flex:none;width:auto;font-size:13px;min-height:30px;padding:1px 6px;border-color:var(--line);color:var(--ink)}
+#net{flex:none;font-size:12.5px;color:var(--warn);padding-top:6px}
+#net:not(.off){display:none}
+.bar{width:240px;max-width:100%;height:4px;background:var(--oat);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--moss);transition:width .5s}
 .cart,.add,.sum,.m .note{width:100%}
-.m .note{flex:none;padding:6px 14px}
+.m .note{flex:none}
 .line{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.line button{padding:0 10px}
-button[aria-pressed=true]{background:var(--c);color:var(--bg)}
-select{font:inherit;color:var(--c);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--bg)}
+.line button{padding:0 10px;min-height:30px}
+.chk{font-size:14px}
+.pitch{margin:0 0 4px}
 /* 後台畫面：寬螢幕放右邊，窄螢幕蓋滿 */
-aside{display:none;flex:0 0 380px;height:100%;overflow-y:auto;border-left:1px solid var(--line);padding:0 16px 24px;font-size:14px}
+aside{display:none;flex:0 0 380px;height:100%;overflow-y:auto;border-left:1px solid var(--line);padding:0 18px 24px;font-size:14px;background:var(--card)}
 body.log aside{display:block}
-@media (max-width:959px){body.log aside{position:fixed;inset:0;background:var(--bg);z-index:5;border:0}}
-aside .ph{position:sticky;top:0;z-index:1;background:var(--bg);display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+@media (max-width:959px){body.log aside{position:fixed;inset:0;z-index:5;border:0}}
+aside .ph{position:sticky;top:0;z-index:1;background:var(--card);display:flex;justify-content:space-between;align-items:center;min-height:58px;border-bottom:1px solid var(--line)}
 aside h4{margin:18px 0 6px}
 .h{border-bottom:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:2px}
-.h small,aside>small{opacity:.7}
+.h small,aside>small{color:var(--moss)}
 .kv{display:grid;grid-template-columns:84px 1fr;gap:0 8px}
-.kv span:nth-child(odd){opacity:.7;font-family:ui-monospace,Consolas,monospace;font-size:13px}
-.demo{font-size:13px;opacity:.8}
-/* 控制列：情境（展示）、地點、下一件事、鬧鐘判斷 */
-.ctl{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
-.ctl label{display:flex;gap:6px;align-items:center}
-.ctl input{flex:none;width:auto;padding:3px 10px}
-.ctl small{flex-basis:100%;opacity:.75}
-.ctl button{font-size:13px;padding:3px 10px}
-/* 代理人工作紀錄：● 是每一步，編號是交接資料 */
-.st{padding:4px 0 4px 12px;margin-left:4px;border-left:2px solid var(--line);font-size:13px}
-.st span{opacity:.6;font-family:ui-monospace,Consolas,monospace}
-aside details{margin-top:4px}aside summary{cursor:pointer;font-size:13px;opacity:.8}
+.kv span:nth-child(odd){color:var(--moss);font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.st{padding:4px 0 4px 12px;margin-left:4px;border-left:2px solid var(--oat);font-size:13px}
+.st span{color:var(--moss);font-family:ui-monospace,Consolas,monospace}
+aside details{margin-top:4px}aside summary{cursor:pointer;font-size:13px;color:var(--moss)}
 aside pre{white-space:pre-wrap;word-break:break-all;font:12px/1.5 ui-monospace,Consolas,monospace;margin:4px 0}
-.chk{font-size:14px}
-.pitch{margin:0 0 6px}
-/* 右下角：雲端狀態 */
-#net{position:fixed;right:12px;bottom:10px;z-index:4;font-size:12px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 10px;opacity:.85}
-#net.off{border-color:var(--c);opacity:1}
+aside button{font-size:13px;min-height:32px;padding:2px 10px}
+/* 展示控制面板：連點 Logo 五下才出來；桌面從右邊滑出，手機從下面上滑 */
+#scrim{position:fixed;inset:0;z-index:8;background:rgba(48,51,46,.18);opacity:0;pointer-events:none;transition:opacity .2s}
+body.dp #scrim{opacity:1;pointer-events:auto}
+#dp{position:fixed;z-index:9;top:0;right:0;bottom:0;width:min(360px,100%);background:var(--card);border-left:1px solid var(--line);display:flex;flex-direction:column;
+  transform:translateX(100%);visibility:hidden;transition:transform .25s ease,visibility 0s .25s}
+body.dp #dp{transform:none;visibility:visible;transition:transform .25s ease}
+.dph{flex:none;display:flex;align-items:center;justify-content:space-between;min-height:58px;padding:0 10px 0 20px;border-bottom:1px solid var(--line)}
+.dph b{font-size:17px;font-weight:600}
+.dph button{border:0;width:44px;height:44px;padding:0}
+.dph svg{width:20px;height:20px}
+.dpb{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 20px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+.dpb>*{flex:none}
+.dpb p{margin:0}
+.dpb small{color:var(--moss);font-size:13px}
+.fld{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.fld>span{color:var(--moss)}
+.fld select{width:100%;min-height:44px;padding:0 10px}
+.grp{border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column;overflow:hidden}
+.grp button{border:0;border-radius:0;justify-content:flex-start;min-height:46px;padding:0 14px;background:none}
+.grp button+button{border-top:1px solid var(--line)}
+.grp button:hover:not(:disabled){background:var(--bg)}
+.go{width:100%;min-height:48px}
+.stat{display:flex;flex-direction:column;gap:2px;padding-top:10px;border-top:1px solid var(--line)}
+.grab{display:none}
+@media (max-width:639px){
+  main{padding:0 16px}
+  #big{width:128px;height:128px}
+  #dp{top:auto;left:0;width:100%;max-height:84dvh;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;transform:translateY(100%)}
+  .grab{display:block;flex:none;width:40px;height:4px;border-radius:2px;background:var(--flax);margin:8px auto 0}
+  .dph{min-height:50px}
+}
+/* 飯糰角色：身體、海苔、五官分開；動作都很小 */
+.oni{overflow:visible}
+.oni .rice{fill:var(--rice)}
+.oni .nori{fill:var(--nori)}
+.oni .edge{fill:none;stroke:var(--ink);stroke-width:4.6;stroke-linejoin:round}
+.oni .face *{fill:none;stroke:var(--ink);stroke-width:2.9;stroke-linecap:round;stroke-linejoin:round}
+.oni .face .dot{fill:var(--ink);stroke:none}
+.oni .b{transform-box:view-box;transform-origin:50px 93px}
+.oni .eyes{transform-box:fill-box;transform-origin:center;transition:transform .07s}
+.oni.blink .eyes{transform:scaleY(.1)}
+.live .b{animation:breathe 4.8s ease-in-out infinite}
+.live[data-m=think] .b{animation:tilt 2.6s ease-in-out infinite}
+.live[data-m=nervous] .b{animation:shiver .45s ease-in-out infinite}
+.live[data-m=sleep] .b{animation:breathe 7.5s ease-in-out infinite}
+.live.hop .b{animation:hop .55s ease-out 1}
+.live.poke .b{animation:poke .3s ease-out 1}
+@keyframes breathe{50%{transform:scale(1.012,1.022)}}
+@keyframes tilt{25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+@keyframes shiver{25%{transform:translateX(-.7px)}75%{transform:translateX(.7px)}}
+@keyframes hop{35%{transform:translateY(-5px)}70%{transform:translateY(0) scale(1.02,.98)}}
+@keyframes poke{45%{transform:scale(.93,.95) rotate(-4deg)}}
+body.hid .live .b{animation-play-state:paused}
 </style>
 </head>
 <body>
 <main>
-<header><span><b>飯糰助理</b> <span class="demo" id="mode"></span></span><span class="r"><button id="wakeBtn" title="不等吃飯時間，讓小秘書馬上開口">叫我</button><button id="logBtn" aria-expanded="false">後台</button><a class="btn" id="demoBtn"></a></span></header>
-<div class="ctl" id="ctl"></div>
+<header><button id="logo" type="button" aria-label="飯糰助理的飯糰，點一下換表情"></button><b>飯糰助理</b><span id="mode"></span></header>
+<div id="empty"><button id="big" type="button" aria-label="飯糰，點一下換表情"></button><p id="hello">今天想吃什麼？</p></div>
 <section id="chat" aria-live="polite"></section>
-<form id="f"><input id="q" autocomplete="off" placeholder="想吃什麼？例如：粥、150 元內、快一點"><button class="f">送出</button></form>
+<div id="net" role="status"></div>
+<div class="ctl" id="ctl"></div>
+<form id="f"><input id="q" autocomplete="off" aria-label="想吃什麼" placeholder="想吃什麼？例如：粥、150 元內、快一點"><button class="f" aria-label="送出"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3 14.5 21l-4-7.5L3 9.5z"/></svg></button></form>
 </main>
 <aside id="panel" aria-label="後台"></aside>
-<div id="net" role="status"></div>
+<div id="scrim"></div>
+<section id="dp" role="dialog" aria-modal="true" aria-labelledby="dpT" aria-hidden="true" inert><div class="grab"></div><div class="dph"><b id="dpT">展示模式</b><button type="button" data-a="close" aria-label="關閉"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="dpb" id="dpb"></div></section>
+<script src="oni.js"></script>
 <script src="core.js"></script>
 <script src="cloud.js"></script>
 <script>
@@ -110,7 +189,7 @@ function showNet(){const st=cloud.status,ai=cloud.aiStatus;
   // 需求對話：AI 聽懂；連不上就改用關鍵字比對
   const talk=!aiOn()?'關鍵字比對':ai==='off'?'AI 連不上：改用關鍵字比對':'AI 理解對話';
   net.textContent=sync+'・'+talk;
-  const off=st==='offline'||aiOn()&&ai==='off';net.className=off?'off':'';net.title=off?'原因：'+cloud.lastError:''}
+  const off=st==='offline'||aiOn()&&ai==='off';net.className=off?'off':'';net.title=off?'原因：'+cloud.lastError:'';const ds=document.getElementById('dpNet');if(ds)ds.textContent=net.textContent}
 let cloud;
 const makeCloud=()=>{cloud=Cloud.create({base:DEMO||cloudOff()?'':API_BASE,storage:localStorage,onStatus:showNet,onAi:showNet});showNet()};
 makeCloud();
@@ -125,13 +204,18 @@ const save=()=>{S.savedAt=Date.now();try{localStorage.setItem(KEY,JSON.stringify
   clearTimeout(pushT);pushT=setTimeout(()=>synced?cloud.push(S):sync(),1500)};
 const chat=document.getElementById('chat'),q=document.getElementById('q'),panel=document.getElementById('panel');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-function say(html,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d}
-const idle=()=>{busy=false;chat.querySelectorAll('.wait').forEach(x=>x.remove())};
+function say(html,me){const d=document.createElement('div');d.className='m'+(me?' me':'');d.innerHTML=html;
+  if(me)chat.appendChild(d);else{const row=document.createElement('div');row.className='row bot';row.innerHTML=Oni.svg('av');row.appendChild(d);chat.appendChild(row)}
+  chat.scrollTop=chat.scrollHeight;return d}
+const idle=()=>{busy=false;chat.querySelectorAll('.wait').forEach(x=>(x.closest('.row')||x).remove())};
 const lock=d=>d.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
 const pick=(d,fn)=>d.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){lock(d);fn(b.dataset.v)}};
 
 // 時間：一天中的分鐘數。展示模式從情境的時間開始走
 let SC=Core.SCENARIOS[S.scene]||Core.SCENARIOS.story,T0=Date.now();
+// 從展示面板按「開始展示」時選的情境（只在進展示模式那一次用）
+if(DEMO){let w=null;try{w=sessionStorage.getItem('fantuan-scene');sessionStorage.removeItem('fantuan-scene')}catch(e){}
+  if(w&&Core.SCENARIOS[w]&&w!==S.scene&&!S.active){S.scene=w;SC=Core.SCENARIOS[w];S.place=SC.place;S.asked='';S.wake=null;S.pendingFb=null;S.blocked=[];save()}}
 const nowMin=()=>{if(DEMO)return SC.clock+Math.floor((Date.now()-T0)/60000);const n=new Date();return n.getHours()*60+n.getMinutes()};
 const weekKey=()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);return d.toDateString()};
 function rollWeek(){const k=weekKey();if(S.week!==k){S.week=k;S.spent=0;save()}}
@@ -172,14 +256,8 @@ panel.onclick=e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.a==='del')delRule(b.dataset.v);
   if(b.dataset.a==='ff'){S.ff=(S.ff||0)+30;save();renderPanel();const act=Core.activeRules(S.rules,ruleNow()).length;
     say(`<small>（展示）快轉到 ${S.ff} 天後：${act} 條還在用，${S.rules.length-act} 條已歸檔。</small>`)}};
-const logBtn=document.getElementById('logBtn');
-function togglePanel(on){document.body.classList.toggle('log',on);logBtn.setAttribute('aria-expanded',on);renderPanel()}
-logBtn.onclick=()=>togglePanel(!document.body.classList.contains('log'));
-document.getElementById('wakeBtn').onclick=()=>auto(true);
-const demoBtn=document.getElementById('demoBtn');
-demoBtn.textContent=DEMO?'離開展示':'展示';demoBtn.href=DEMO?location.pathname:'?demo';
-demoBtn.title=DEMO?'回到平常模式':'用全班範例的店家跑牛肉麵故事';
-document.getElementById('mode').textContent=DEMO?'展示模式':'';
+function togglePanel(on){document.body.classList.toggle('log',on);renderPanel()}
+document.getElementById('mode').textContent=DEMO?'展示中':'';
 
 // 天氣：中原大學附近的即時氣溫（Open-Meteo，免金鑰）；抓不到就用季節。展示模式不看天氣
 let W=null;
@@ -207,31 +285,92 @@ function auto(force){
   const ask=r.advice==='store'?'空檔太短了，這餐建議別叫外送，去超商買現成的比較來得及。真的想叫的話，跟我說想吃什麼。'
     :DEMO?'老闆，您想吃點什麼嗎？':'要幫你叫外送嗎？想吃什麼直接跟我說。';
   say(`${ask}<small>${r.why}${/前要吃到/.test(r.why)?'':`；${r.wake.deadline} 前要吃到`}。${r.lead.text}。本週預算還剩 ${budgetLeft()} 元。</small>`)}
-// 控制列：展示情境、地點、下一件事、鬧鐘現在的判斷（不開口的原因也看得到）
-const ctl=document.getElementById('ctl');
+// 輸入列上面一行小字（一般模式）：地點、下一件事。展示用的控制都在展示面板（連點 Logo 五下）
+const ctl=document.getElementById('ctl'),dp=document.getElementById('dp'),dpb=document.getElementById('dpb');
+const focusIn=el=>el.contains(document.activeElement);
+const placeOpts=()=>Object.keys(Core.PLACES).map(p=>`<option${p===S.place?' selected':''}>${p}</option>`).join('');
+let pendScene='story';try{pendScene=JSON.parse(localStorage.getItem('fantuan-demo')||'{}').scene||'story'}catch(e){}
 function renderCtl(){
-  ctl.innerHTML=(DEMO?`<label>情境 <select data-a="scene">${Object.entries(Core.SCENARIOS).map(([k,v])=>`<option value="${k}"${k===S.scene?' selected':''}>${v.name}</option>`).join('')}</select></label>`:'')+
-    `<label>地點 <select data-a="place">${Object.keys(Core.PLACES).map(p=>`<option${p===S.place?' selected':''}>${p}</option>`).join('')}</select></label>`+
-    (DEMO?'':`<label>下一件事 <input type="time" data-a="next" value="${S.next&&S.next.day===new Date().toDateString()?hm(S.next.at):''}"></label>`)+
-    (DEMO?`<span class="r"><button data-a="delay"${injectFault?'':' disabled'}>模擬商家延遲 15 分鐘</button><button data-a="oos"${injectFault?'':' disabled'}>模擬商家缺貨取消</button></span>`:'')+
-    '<small id="alarmSt"></small>';
+  if(DEMO)ctl.innerHTML='';
+  else if(!focusIn(ctl))ctl.innerHTML=`<label>地點 <select data-a="place">${placeOpts()}</select></label><label>下一件事 <input type="time" data-a="next" value="${S.next&&S.next.day===new Date().toDateString()?hm(S.next.at):''}"></label>`;
+  if(focusIn(dpb))dpb.querySelectorAll('[data-a=delay],[data-a=oos]').forEach(b=>b.disabled=!injectFault);else renderDP();
   showAlarm(alarmNow())}
+function renderDP(){
+  const sc=`<label class="fld"><span>情境</span><select data-a="scene">${Object.entries(Core.SCENARIOS).map(([k,v])=>`<option value="${k}"${k===(DEMO?S.scene:pendScene)?' selected':''}>${esc(v.name)}</option>`).join('')}</select></label>`;
+  const stat=`<div class="stat"><small id="alarmSt"></small><small id="dpNet">${esc(net.textContent)}</small></div>`;
+  dpb.innerHTML=DEMO?`<p>展示中・${esc(SC.name)}<br><small>${esc(SC.intro)}</small></p>${sc}
+<label class="fld"><span>地點</span><select data-a="place">${placeOpts()}</select></label>
+<button type="button" class="f go" data-a="wake">叫我：讓小秘書馬上開口</button>
+<div class="fld"><span>突發狀況</span><div class="grp"><button type="button" data-a="delay"${injectFault?'':' disabled'}>模擬商家延遲 15 分鐘</button><button type="button" data-a="oos"${injectFault?'':' disabled'}>模擬商家缺貨取消</button></div><small>下單後、訂單還在跑的時候才能按</small></div>
+<div class="grp"><button type="button" data-a="log">查看後台</button><button type="button" data-a="reset">重置展示</button><button type="button" data-a="exit">離開展示</button></div>${stat}`
+  :`<p><small>用全班範例的店家跑情境。展示的資料和平常分開存，不會動到平常的紀錄。</small></p>${sc}
+<button type="button" class="f go" data-a="start">開始展示</button>
+<div class="grp"><button type="button" data-a="wake">叫我：讓小秘書馬上開口</button><button type="button" data-a="log">查看後台</button></div>${stat}`}
 function showAlarm(r){const el=document.getElementById('alarmSt');if(!el)return;
   el.textContent=`鬧鐘：${r.speak?'開口':'不開口'}・${r.why}・${r.lead.text}`}
-ctl.onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled&&injectFault){say(`<small>（展示）${esc(b.textContent)}</small>`);injectFault(b.dataset.a)}};
 ctl.onchange=e=>{const a=e.target.dataset.a,v=e.target.value;
   if(a==='place'){S.place=v;save();renderCtl()}
-  if(a==='next'){S.next=v?{day:new Date().toDateString(),at:Core.parseHM(v)}:null;S.asked='';save();renderCtl();auto()}
-  if(a==='scene'){if(busy||S.active){e.target.value=S.scene;return say('<small>訂單還在跑，等送到再換情境。</small>')}
+  if(a==='next'){S.next=v?{day:new Date().toDateString(),at:Core.parseHM(v)}:null;S.asked='';save();renderCtl();auto()}};
+// 展示面板：開／關、按鈕
+const logo=document.getElementById('logo');
+function openDP(){renderDP();showAlarm(alarmNow());document.body.classList.add('dp');dp.inert=false;dp.setAttribute('aria-hidden','false');
+  setTimeout(()=>dp.querySelector('[data-a=close]').focus(),30)}
+function closeDP(){if(!document.body.classList.contains('dp'))return;document.body.classList.remove('dp');dp.inert=true;dp.setAttribute('aria-hidden','true');logo.focus({preventScroll:true})}
+document.getElementById('scrim').onclick=closeDP;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeDP()});
+let sy=null;dp.addEventListener('touchstart',e=>{sy=dpb.scrollTop<=0?e.touches[0].clientY:null},{passive:true});
+dp.addEventListener('touchend',e=>{if(sy!=null&&e.changedTouches[0].clientY-sy>70&&innerWidth<640)closeDP();sy=null});
+const goto=demo=>{const u=new URLSearchParams(location.search);if(demo)u.set('demo','');else u.delete('demo');
+  const qs=u.toString().replace(/^demo=$/,'demo').replace(/(&|^)demo=(&|$)/,'$1demo$2');location.href=location.pathname+(qs?'?'+qs:'')};
+dp.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.a;
+  if(a==='close')return closeDP();
+  if(a==='start'){try{sessionStorage.setItem('fantuan-scene',pendScene)}catch(x){}return goto(true)}
+  if(a==='exit')return goto(false);
+  if(a==='log'){closeDP();return togglePanel(true)}
+  if(a==='wake'){closeDP();return auto(true)}
+  if((a==='delay'||a==='oos')&&injectFault){closeDP();say(`<small>（展示）${esc(b.textContent)}</small>`);return injectFault(a)}
+  if(a==='reset'){if(busy||S.active)return say('<small>訂單還在跑，等送到再重置。</small>');
+    const sc=S.scene;S=JSON.parse(JSON.stringify(DEF));S.scene=sc;SC=Core.SCENARIOS[sc]||Core.SCENARIOS.story;T0=Date.now();S.place=SC.place;
+    rollWeek();save();chat.innerHTML='';closeDP();renderPanel();renderCtl()}};
+dp.onchange=e=>{const a=e.target.dataset.a,v=e.target.value;
+  if(a==='place'){S.place=v;save();renderCtl()}
+  if(a==='scene'&&!DEMO)pendScene=v;
+  if(a==='scene'&&DEMO){if(busy||S.active){e.target.value=S.scene;return say('<small>訂單還在跑，等送到再換情境。</small>')}
     S.scene=v;SC=Core.SCENARIOS[v];T0=Date.now();S.place=SC.place;S.asked='';S.wake=null;S.pendingFb=null;S.blocked=[];save();
-    chat.innerHTML='';say(`展示情境：${SC.name}。${SC.intro}`);renderCtl();auto();
+    chat.innerHTML='';say(`展示情境：${SC.name}。${SC.intro}`);renderDP();renderCtl();auto();
     const r=alarmNow();if(!r.speak&&!S.asked)say(`<small>鬧鐘這次不開口：${r.why}。</small>`)}};
+
+// ── 飯糰的表情 ── 平常兩點一線；系統在做什麼就換對應的表情，幾秒後回到原本的樣子
+const big=document.getElementById('big');logo.innerHTML=Oni.svg('live');big.innerHTML=Oni.svg('live');
+const onis=()=>[logo.firstChild,big.firstChild];
+let base='neutral',moodT=null,lastAct=Date.now();
+const showFace=m=>onis().forEach(s=>Oni.set(s,m));
+const anim=(k,ms)=>onis().forEach(s=>{s.classList.remove(k);void s.getBoundingClientRect();s.classList.add(k);setTimeout(()=>s.classList.remove(k),ms)});
+function mood(m,hold){clearTimeout(moodT);if(hold){base=m;return showFace(m)}base='neutral';showFace(m);
+  if(m==='smile'||m==='happy')anim('hop',600);moodT=setTimeout(()=>showFace(base),4000)}
+// 點一下換一個表情（不會連續一樣）；只換表情，不做別的事
+function poke(){const cur=logo.firstChild.dataset.m,pool=Oni.MOODS.filter(m=>m!==cur);
+  clearTimeout(moodT);showFace(pool[Math.floor(Math.random()*pool.length)]);anim('poke',320);moodT=setTimeout(()=>showFace(base),3500)}
+big.onclick=poke;
+// 頁首 Logo：2 秒內連點五下 → 打開展示面板（前四下照常換表情）。只是藏起來的入口，不是權限機制
+const taps=[];logo.onclick=()=>{const t=performance.now();while(taps.length&&t-taps[0]>2000)taps.shift();taps.push(t);
+  if(taps.length>=5){taps.length=0;return openDP()}poke()};
+// 不定時眨眼；太久沒動就睡著，一碰就醒
+(function blink(){setTimeout(()=>{if(!document.hidden&&!matchMedia('(prefers-reduced-motion:reduce)').matches)
+  onis().forEach(s=>{if(Oni.canBlink(s.dataset.m)&&s.getBoundingClientRect().width){s.classList.add('blink');setTimeout(()=>s.classList.remove('blink'),140)}});blink()},2500+Math.random()*4500)})();
+['pointerdown','keydown'].forEach(k=>addEventListener(k,()=>{lastAct=Date.now();if(base==='sleep'){base='neutral';showFace(base)}},{passive:true}));
+setInterval(()=>{if(base==='neutral'&&!busy&&Date.now()-lastAct>180e3){base='sleep';showFace('sleep')}},15e3);
+document.addEventListener('visibilitychange',()=>document.body.classList.toggle('hid',document.hidden));
+// 開始聊天後，中間的大飯糰收起來
+new MutationObserver(()=>document.body.classList.toggle('talking',chat.children.length>0)).observe(chat,{childList:true});
+// 手機上提示字太長會被切掉，改短一點
+const mq=matchMedia('(max-width:419px)'),fitPh=()=>q.placeholder=mq.matches?'想吃什麼？例如：粥、150 元內':'想吃什麼？例如：粥、150 元內、快一點';fitPh();mq.addEventListener('change',fitPh);
 
 // ═════ 02 需求對話 ═════
 const FB_CHIPS=['很好吃','太甜','太辣','太鹹','太慢','份量太少','太貴','沒有'];
 const isFeedback=t=>FB_CHIPS.includes(t)||!Core.learn({taskID:'',text:t},{store:'',items:['']}).raw;
 document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.trim();if(!t)return;
-  if(busy){if(!chat.lastElementChild.classList.contains('wait'))say('<small>等我一下，上一步還在跑；跑完再按一次送出。</small>').classList.add('wait');return}
+  if(busy){const L=chat.lastElementChild;if(!(L&&(L.matches('.wait')||L.querySelector('.wait'))))say('<small>等我一下，上一步還在跑；跑完再按一次送出。</small>').classList.add('wait');return}
   q.value='';say(esc(t),1);rollWeek();
   if(S.pendingFb&&isFeedback(t))return doFeedback(t);
   if(/記憶|偏好/.test(t)&&t.length<8)return memory();
@@ -240,7 +379,7 @@ document.getElementById('f').onsubmit=e=>{e.preventDefault();const t=q.value.tri
   if(/後台/.test(t)&&t.length<6)return togglePanel(true);
   if(/(清除|刪除|刪掉).{0,2}雲端/.test(t))return clearCloud();
   if(/(開啟|打開).{0,2}雲端/.test(t))return enableCloud();
-  if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();renderPanel();return say('記憶已清除。')}
+  if(/重置/.test(t)){S=JSON.parse(JSON.stringify(DEF));rollWeek();save();renderPanel();renderCtl();return say('記憶已清除。')}
   if(/跟上次一樣|老樣子|再點一次|再來一份/.test(t))return reorder();
   if(/記住|以後|我不吃|上限|預算|太油|少油/.test(t))return remember(t);
   understand(t)};
@@ -292,10 +431,10 @@ async function choose(t,res,w){const pool=res.proposals;
 const CONVO_MS=15*60e3;
 async function understand(t){
   if(!aiOn())return search(t);
-  busy=true;const d=say('<small>AI 正在理解你說的話…</small>');d.classList.add('wait');
+  busy=true;mood('think',1);const d=say('<small>AI 正在理解你說的話…</small>');d.classList.add('wait');
   const prev=S.convo&&Date.now()-S.convo.at<CONVO_MS?S.convo:null;
   const raw=await cloud.chat({mode:'parse',text:t,prev:prev&&prev.c});
-  const chk=raw&&Core.checkAI(raw,{text:t,data:DATA});idle();
+  const chk=raw&&Core.checkAI(raw,{text:t,data:DATA});idle();base='neutral';showFace(base);
   if(!chk||!chk.ok){step(`AI ${raw?'回的格式不對（'+chk.err+'）':'沒回應（'+cloud.lastError+'）'}，改用關鍵字比對`,raw||undefined);return search(t)}
   const v=chk.value,c=Core.mergeNeed(prev&&prev.c,v),said=Object.values(v.constraints).some(x=>x!=null);
   step(`AI 聽懂：${{order:'新的點餐',modify:'改口，在上一輪的條件上改',chitchat:'閒聊',recommend:'推薦'}[v.intent]}${chk.dropped.length?`；程式丟掉 AI 自己編的：${chk.dropped.join('、')}`:''}`,raw);
@@ -305,7 +444,7 @@ async function understand(t){
   if(v.intent==='chitchat'&&!said){step('閒聊，不搜尋');return askChips(say(`${esc(reply||'想吃點什麼呢？')}<small>可以直接說想吃的，或點下面：</small>${chips}`))}
   const asked=!!(prev&&prev.asked);S.convo={c,at:Date.now(),asked};save();
   if(Core.askFirst(c,v,asked)){S.convo.asked=true;save();step('還不知道想吃什麼，先追問一次（只問一次）');
-    return askChips(say(`${esc(reply||'想吃飯、麵還是粥？')}${chips}`))}
+    mood('confused');return askChips(say(`${esc(reply||'想吃飯、麵還是粥？')}${chips}`))}
   search(t,{c})}
 // 推薦口吻：AI 只拿到程式排好的前三名，講的話過 safeReply 才顯示（店名、餐點、數字都要對得上）
 async function aiPitch(d,t,top,w){
@@ -314,8 +453,8 @@ async function aiPitch(d,t,top,w){
   const chk=raw&&Core.checkAI(raw,{text:t,data:DATA});
   const r=chk&&chk.ok?Core.safeReply(chk.value.reply,{text:t,allowed:cand,data:DATA}):'';
   step(r?'AI 推薦口吻：通過檢查（只提到前三名、數字都對）':`AI 推薦口吻：${raw?'沒通過檢查，不顯示':'沒回應'}，照原本的清單`,raw||undefined);
-  if(r&&d.isConnected){const p=document.createElement('p');p.className='pitch';p.textContent='🍙 '+r;d.prepend(p);chat.scrollTop=chat.scrollHeight}}
-async function search(t,ai={}){busy=true;const now=nowMin();let when=Core.parseWhen(t,now),late='';
+  if(r&&d.isConnected){const p=document.createElement('p');p.className='pitch';p.textContent=r;d.prepend(p);chat.scrollTop=chat.scrollHeight}}
+async function search(t,ai={}){busy=true;mood('think',1);const now=nowMin();let when=Core.parseWhen(t,now),late='';
   // AI 聽懂的條件（ai.c）→ 轉成需求規格和給評分用的關鍵字；沒有 AI 就照原本用整句話
   const qt=ai.c?Core.queryText(ai.c):t;
   if(when!=null&&when<now+15){late=`${hm(when)} 太趕了，改成盡快送`;when=null}
@@ -342,8 +481,8 @@ async function search(t,ai={}){busy=true;const now=nowMin();let when=Core.parseW
   // 說了菜單上沒有的東西，要先講清楚，不能假裝沒聽到
   const lead=!miss.length?'幫你找到這幾個：':hits.length?`沒找到${m}，其他的幫你找到這幾個：`:near.length?`這次抓的店家裡沒有${m}，先幫你找其他${near.join('、')}：`:`這次抓的 ${STORE_N} 家店裡沒有${m}，要不要改吃這些？`;
   if(!top.length){const closed=when==null&&!DATA.some(r=>Core.openAt(r,now));
-    d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':esc(res.relax)}</small>`;chat.scrollTop=chat.scrollHeight;return}
-  d.innerHTML=`${lead}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}・${p.s} 分</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
+    mood('confused');d.innerHTML=`${note||(closed?'現在沒有店家營業。':'找不到符合的。')}<small>${head}。${closed?'可以說「明天 12 點送到」預約。':esc(res.relax)}</small>`;chat.scrollTop=chat.scrollHeight;return}
+  mood('smile');d.innerHTML=`${lead}<small>${head}</small>`+top.map((p,i)=>{const o=DATA[p.id];return `<button class="o" data-v="${i}"><span><b>${esc(p.items)}</b><br><small>${esc(p.store)}・${o.p}・${esc(p.short)}・${p.s} 分</small></span><span style="white-space:nowrap">${o.est?'約 ':''}${p.total} 元<br><small>${p.etaMinutes} 分</small></span></button>`}).join('')+'<small>都不喜歡的話，再跟我說一次想吃什麼。</small>';chat.scrollTop=chat.scrollHeight;
   if(ai.c)aiPitch(d,t,top,w);
   pick(d,i=>{say(esc(top[i].items),1);if(top[i].notes.length)step('帶入記憶備註：'+top[i].notes.join('、'));confirmOrder(DATA[top[i].id],{when,notes:top[i].notes})})}
 
@@ -395,7 +534,7 @@ function checkout(o,c,x){const quote={item:c.item,total:x.total},v=Core.preview(
   d.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;lock(d);
     if(b.dataset.a==='back'){say('先不要',1);step('你沒有付款，訂單沒有送出');return say('好，沒有付款，也沒有下單。')}
     say('由我親自確認付款',1);step('付款前核對：'+v.checks.map(k=>(k.ok?'✓ ':'✗ ')+k.text).join('；'));
-    const r=Core.place(c,quote,++S.seq);save();if(!r.ok)return say(esc(r.reason));
+    const r=Core.place(c,quote,++S.seq);save();if(!r.ok){mood('helpless');return say(esc(r.reason))}mood('happy');
     step('你親自按了付款 → 模擬送單到平台');handoff('Order',r.order,'模擬平台');
     track({store:o.store,p:o.p,cat:o.cat,eta:etaOf(o),est:o.est,gift:o.gift,items:x.cart.map(({item,qty,price})=>({item,qty,price})),note:x.note,when:x.when,total:x.total},r.order)}}
 // 缺貨的店暫時不推（3 小時）
@@ -427,10 +566,10 @@ async function track(o,order){busy=true;S.active={o,order};save();
         const remaining=o.when!=null?Math.max(0,o.when-now):Math.round(o.eta*(5-i)/5)+(o.delay||0);
         const c=Core.delayCheck({now,remaining,add:15,deadline:dl});o.delay=(o.delay||0)+15;S.active.o=o;save();
         const advice=c.ok?'':i<2?'店家還沒開始做，要的話可以按「取消訂單」改點別家。':'店家已經在做了，沒辦法取消；建議先跟下一件事的人說一聲。';
-        say(`⚠️ ${esc(c.msg)}${advice?`<small>${advice}</small>`:''}`);
+        mood('nervous');say(`⚠️ ${esc(c.msg)}${advice?`<small>${advice}</small>`:''}`);
         step(`故障：店家延遲 15 分 → 預計 ${hm(c.arrive)} 送到，${c.ok?'還趕得上':`會晚 ${c.late} 分`}，主動通知你`);continue}
       // 故障②：店家缺貨取消 → 不扣款、暫時排除這家、一鍵改推原本排序的下一名
-      if(k==='oos'){const r=Core.storeCancel(order);if(!r.ok){say(`<small>${esc(r.reason)}</small>`);continue}
+      if(k==='oos'){mood('nervous');const r=Core.storeCancel(order);if(!r.ok){say(`<small>${esc(r.reason)}</small>`);continue}
         order=r.order;st.textContent='店家缺貨，訂單已取消';bar.style.width='0';cb.parentNode.remove();
         handoff('Order',order,'店家缺貨取消；「已取消」全班規格沒有，我們先加，待技術長向各組提出');
         record(o,'cancelled',order.taskID);S.active=null;
@@ -443,12 +582,12 @@ async function track(o,order){busy=true;S.active={o,order};save();
         pick(dd,v=>{if(v==='y'){say('改點這個',1);if(nb.notes&&nb.notes.length)step('帶入記憶備註：'+nb.notes.join('、'));confirmOrder(DATA[nb.id],{notes:nb.notes||[]})}
           else{say('不用',1);say('好，想吃別的再跟我說。')}});return}}
     if(want){const r=Core.cancel(order);
-      if(!r.ok){want=false;stopP=stop();say(esc(r.reason));continue}
+      if(!r.ok){want=false;stopP=stop();mood('helpless');say(esc(r.reason));continue}
       order=r.order;st.textContent='訂單已取消';bar.style.width='0';cb.parentNode.remove();
       handoff('Order',order,'「已取消」全班規格沒有，我們先加，待技術長向各組提出');
       record(o,'cancelled',order.taskID);S.active=null;save();say('取消訂單',1);idle();done();step('你取消了訂單，沒有扣款');
-      return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}
-    if(order.state==='已送達')break;
+      mood('helpless');return say('好，訂單已取消，沒有扣款。想吃別的再跟我說。')}
+    if(order.state==='已送達'){mood('surprised');break}
     order=Core.advance(order);S.active.order=order;save();step('訂單進度：'+order.state)}
   cb.remove();done();handoff('Order',order);
   S.spent+=o.total;S.n++;S.last={store:o.store,items:o.items.map(({item,qty})=>({item,qty})),note:o.note};record(o,'done',order.taskID);
@@ -481,8 +620,7 @@ function doFeedback(t){const f=S.pendingFb;if(!f)return;S.pendingFb=null;if(fbCa
     if(m.count>=2&&!m.hard)more.push(`${m.object}這是第 ${m.count} 次說了，信心度升到 1.0，扣分加倍`)}
   save();renderPanel();say(esc(r.say)+(more.length?`<small>${esc(more.join('；'))}</small>`:'')+(r.rules.length?'<small>輸入「規則」可以看或刪掉我學到的規則。</small>':'')+(r.rules.every(x=>x.kind==='good')?hint:''))}
 
-say(DEMO?`展示模式：${SC.name}。${SC.intro}<small>上面可以換情境；按右上角「叫我」讓我馬上開口；打開「後台」看五個部分怎麼交接。這裡的資料和平常分開存，輸入「重置」可以重來。</small>`
-  :'嗨，我是飯糰助理。吃飯時間我會主動問你要不要吃東西；在上面填「下一件事」的時間，我會算好提前多久問。也可以直接跟我說想吃什麼。<small>店家與價格是 2026/12/17 以中原大學為地址抓的真實快照，下單是模擬。可以說「12 點送到」預約；輸入「跟上次一樣」再點一次、「紀錄」看這週訂單、「記憶」看我記得什麼、「規則」看我學到的規則。按「叫我」讓我馬上問你，「後台」看五個部分怎麼交接。</small>');
+// 開場：只有中間的大飯糰和一句問候；展示模式的情境說明在展示面板裡
 // 重新整理後接著跑：送到一半的訂單、還沒說感想的那一餐
 if(S.active)track(S.active.o,S.active.order);else if(S.pendingFb)feedbackUI();
 // 開啟時跟雲端對一下：雲端比較新（例如換了裝置）就用雲端的
